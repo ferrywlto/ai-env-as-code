@@ -375,6 +375,62 @@ uninstall AEC itself. It verifies the recorded executable and helper paths,
 runs both provider skill removal commands, then removes that executable and
 helper on success. Other AEC binaries and runtime and Git data are preserved.
 
+## Personal skill backup and apply
+
+```text
+aec skills backup --repo ABSOLUTE_PATH
+aec skills apply --repo ABSOLUTE_PATH
+```
+
+Both commands use a Git data repository with a committed HEAD and look for the
+following personal skill directories.
+
+| Harness | Personal skill directory |
+| --- | --- |
+| Codex | `skills/` under `CODEX_HOME`, which defaults to `~/.codex` |
+| Copilot CLI | `skills/` under `COPILOT_HOME`, which defaults to `~/.copilot` |
+
+An existing directory participates even if the harness has been uninstalled or
+the bundled `aec` skill was never enrolled. AEC reports and skips a missing
+directory. If both are missing, the command reports `unchanged`.
+The bundled `aec` skill uses [provider enrollment](#skill-enrollment-and-removal).
+
+```mermaid
+flowchart LR
+    Homes[Existing personal skill directories] -->|skills backup| Review[Review environment/skills]
+    Review -->|Git commit| Canonical[Committed skill collection]
+    Canonical -->|skills apply| Homes
+```
+
+**Backup** prepares `environment/skills/<name>/` for review and a separate Git
+commit. It merges personal skills into the collection and retains canonical
+entries absent from the runtime directories. For a duplicate name, AEC shows
+both source paths. Enter `codex` or `copilot` to choose the source. AEC skips that choice when both
+copies match the current committed skill's respective renderings. Backup
+resolves every choice before writing. End of input cancels the backup. Review
+outstanding changes to the canonical skill before backing up a newer copy.
+
+**Apply** renders the committed collection into each existing personal skill
+directory. Commit your reviewed changes first so apply can deploy them from
+Git. AEC checks all participating directories before writing, lists the skill
+directories it would replace in full, and asks once for confirmation. Enter
+`yes` to proceed. Other skill directories are
+preserved. A repeat apply reports `unchanged`.
+
+If an interrupted operation reports a temporary directory, inspect its
+`previous` and `next` copies alongside the named skill before retrying.
+
+Keep `SKILL.md` and portable supporting files in the canonical directory. For a
+manual-only skill, `invocation.txt` contains `manual`. AEC renders that setting
+into each harness's native metadata. Backup flags native settings it cannot
+preserve so you can review them before capture. Supported names use lowercase
+letters, digits, and single hyphens, and the name in `SKILL.md` must match the
+directory name. Skill files and directories must be regular filesystem entries.
+Review any Codex `agents/openai.yaml` containing UI or tool metadata before
+backup. The converter supports the simple `allow_implicit_invocation` policy.
+Verify skills that refer to harness-specific tools or paths in each target
+harness.
+
 ## apply
 
 ```text
