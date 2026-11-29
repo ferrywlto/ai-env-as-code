@@ -38,6 +38,7 @@ public static class AecApplication
                 "version" => RunVersion(args, output),
                 "upgrade" => RunUpgrade(args, output),
                 "migrate" => RunMigration(args, input, output, error, cancellationToken),
+                "skills" => RunPersonalSkills(args, input, output),
                 "render" => RenderCommand.Run(
                     RequireAbsolutePath(ParseRenderRepository(args), "--repo"), output),
                 AecIdentifiers.Codex or AecIdentifiers.Copilot or AecIdentifiers.ChatGpt =>
@@ -52,6 +53,19 @@ public static class AecApplication
             error.WriteLine($"error: {exception.Message}");
             return 1;
         }
+    }
+
+    private static int RunPersonalSkills(string[] args, TextReader input, TextWriter output)
+    {
+        if (args.Length != 4 || args[1] is not ("backup" or "apply") || args[2] != "--repo")
+        {
+            throw new ArgumentException("Usage: aec skills (backup | apply) --repo ABSOLUTE_PATH");
+        }
+
+        var index = 2;
+        var repository = RequireAbsolutePath(ReadRequiredOptionValue(args, ref index, "--repo"), "--repo");
+        return PersonalSkillsCommand.Run(
+            args[1], repository, ResolveCodexHome(null), ResolveCopilotHome(null), input, output);
     }
 
     private static int RunMigration(string[] args, TextReader input, TextWriter output, TextWriter error,
@@ -747,6 +761,7 @@ public static class AecApplication
               aec help
               aec version
               aec upgrade
+              aec skills (backup | apply) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
               aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]

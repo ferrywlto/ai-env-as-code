@@ -142,19 +142,19 @@ timeline
         2.0 : Shared instructions and migration
     section In development
         3.0 Part 1 : Provider-first CLI
-    section Planned
         3.0 Part 2 : Personal skills across Codex and Copilot CLI
+    section Planned
         Later : Gemini and Claude integration
 ```
 
 [Part 1](https://github.com/ferrywlto/ai-env-as-code/issues/3) aligns existing
 commands, installers, and bundled guidance around explicit providers.
-[Part 2](https://github.com/ferrywlto/ai-env-as-code/issues/23) starts with the
-[manual-only greeting skill](docs/examples/skills/greeting/SKILL.md). AEC will
-keep its `SKILL.md` and
-supporting files in canonical Git, report drift, and deploy the committed skill
-to both harnesses. The first milestone is explicit invocation in both while
-preserving the user's automatic invocation preference.
+Part 2 backs up personal skills from existing Codex and Copilot CLI skill
+directories into one Git collection and applies the committed collection to
+those directories. Review duplicate names during backup, then commit the
+chosen versions before applying them. See the
+[two bulk commands](docs/reference.md#personal-skill-backup-and-apply) and
+[delivery ticket](https://github.com/ferrywlto/ai-env-as-code/issues/24).
 
 ## Read more
 
