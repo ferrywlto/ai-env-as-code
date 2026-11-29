@@ -14,9 +14,8 @@ public sealed class CopilotInitTests
             layout.Repository);
 
         var result = TestApplication.Run(
-            "init",
-            "--provider=copilot",
-            "--copilot-home",
+            "copilot", "init",
+            "--home",
             layout.CopilotHome,
             "--repo",
             layout.Repository);
@@ -27,7 +26,7 @@ public sealed class CopilotInitTests
         Assert.Equal(expected, File.ReadAllBytes(layout.CanonicalInstructions));
         Assert.Equal(expected, File.ReadAllBytes(layout.RuntimeInstructions));
         Assert.Contains(
-            "aec status --repo ABSOLUTE_PATH --provider=copilot",
+            "aec copilot status --repo ABSOLUTE_PATH",
             File.ReadAllText(layout.Skill),
             StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(layout.CopilotHome, "config.json")));
@@ -54,7 +53,7 @@ public sealed class CopilotInitTests
             Environment.SetEnvironmentVariable("COPILOT_HOME", layout.CopilotHome);
             var arguments = new List<string>
             {
-                "init", "--repo", pulled, "--provider=copilot"
+                "copilot", "init", "--repo", pulled
             };
             if (forcePathChange)
             {
@@ -150,7 +149,7 @@ public sealed class CopilotInitTests
         Assert.Equal(0, result.ExitCode);
         Assert.Equal($"initialized{Environment.NewLine}", result.Output);
         Assert.Contains(
-            "aec apply --repo ABSOLUTE_PATH --provider=copilot",
+            "aec copilot apply --repo ABSOLUTE_PATH",
             File.ReadAllText(layout.Skill),
             StringComparison.Ordinal);
     }
@@ -335,7 +334,7 @@ public sealed class CopilotInitTests
     {
         var arguments = new List<string>
         {
-            "init", "--repo", repository, "--provider=copilot", "--copilot-home", copilotHome
+            "copilot", "init", "--repo", repository, "--home", copilotHome
         };
         if (forcePathChange)
         {

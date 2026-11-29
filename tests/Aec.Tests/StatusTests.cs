@@ -60,7 +60,7 @@ public sealed class StatusTests
         try
         {
             Environment.SetEnvironmentVariable("CODEX_HOME", layout.CodexHome);
-            result = TestApplication.Run("status", "--repo", layout.Repository);
+            result = TestApplication.Run("codex", "status", "--repo", layout.Repository);
         }
         finally
         {
@@ -241,7 +241,7 @@ public sealed class StatusTests
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);
         Assert.Contains("Canonical config does not exist", result.Error, StringComparison.Ordinal);
-        Assert.DoesNotContain("aec init --repo", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("aec codex init --repo", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -309,10 +309,10 @@ public sealed class StatusTests
     private static CommandResult Run(string repository, string codexHome)
     {
         return TestApplication.Run(
-            "status",
+            "codex", "status",
             "--repo",
             repository,
-            "--codex-home",
+            "--home",
             codexHome);
     }
 

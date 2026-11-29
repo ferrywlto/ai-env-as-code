@@ -4,7 +4,7 @@ namespace Aec.Tests;
 public sealed class UninstallTests
 {
     [Fact]
-    public void RemovesManagedInstructionsAndSkillWhilePreservingEverythingElse()
+    public void RemovesSkillWhilePreservingManagedInstructionsAndSettings()
     {
         using var layout = new UninstallLayout();
         var originalInstructions = new byte[] { 0xEF, 0xBB, 0xBF }
@@ -22,12 +22,11 @@ public sealed class UninstallTests
         File.WriteAllText(notes, "personal skill notes\n");
         File.WriteAllText(otherSkill, "another skill\n");
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal($"uninstalled{Environment.NewLine}", result.Output);
-        Assert.Empty(result.Error);
-        Assert.Equal(originalInstructions, File.ReadAllBytes(layout.Agents));
+        Assert.Equal(managedInstructions, File.ReadAllBytes(layout.Agents));
         Assert.Equal(config, File.ReadAllBytes(layout.Config));
         Assert.False(File.Exists(layout.Skill));
         Assert.False(File.Exists(layout.Metadata));
@@ -44,41 +43,36 @@ public sealed class UninstallTests
             layout.Agents,
             AecInstructionBlock.Merge("outside\n"u8.ToArray(), layout.Repository));
 
-        var first = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var first = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
         var agentsAfterFirst = File.ReadAllBytes(layout.Agents);
-        var second = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var second = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(0, first.ExitCode);
         Assert.Equal($"uninstalled{Environment.NewLine}", first.Output);
         Assert.Equal(0, second.ExitCode);
         Assert.Equal($"unchanged{Environment.NewLine}", second.Output);
-        Assert.Empty(second.Error);
         Assert.Equal(agentsAfterFirst, File.ReadAllBytes(layout.Agents));
     }
 
     [Fact]
-    public void UnmanagedAecReferenceStopsBeforeAnyMutation()
+    public void UnmanagedAecReferenceDoesNotPreventSkillRemoval()
     {
         using var layout = new UninstallLayout();
         var instructions = AecInstructionBlock.Merge(
             "Use $aec for my separate workflow.\n"u8.ToArray(),
             layout.Repository);
         File.WriteAllBytes(layout.Agents, instructions);
-        var skill = File.ReadAllBytes(layout.Skill);
-        var metadata = File.ReadAllBytes(layout.Metadata);
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Empty(result.Output);
-        Assert.Contains("$aec", result.Error, StringComparison.Ordinal);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(instructions, File.ReadAllBytes(layout.Agents));
-        Assert.Equal(skill, File.ReadAllBytes(layout.Skill));
-        Assert.Equal(metadata, File.ReadAllBytes(layout.Metadata));
+        Assert.False(File.Exists(layout.Skill));
+        Assert.False(File.Exists(layout.Metadata));
     }
 
     [Fact]
-    public void ModifiedSkillStopsBeforeRemovingManagedInstructions()
+    public void ModifiedSkillStopsBeforeRemovingAnySkillFile()
     {
         using var layout = new UninstallLayout();
         var instructions = AecInstructionBlock.Merge(
@@ -88,7 +82,7 @@ public sealed class UninstallTests
         File.AppendAllText(layout.Skill, "# local customization\n");
         var modifiedSkill = File.ReadAllBytes(layout.Skill);
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);
@@ -99,7 +93,7 @@ public sealed class UninstallTests
     }
 
     [Fact]
-    public void LinkedMetadataStopsBeforeRemovingManagedInstructions()
+    public void LinkedMetadataStopsBeforeRemovingAnySkillFile()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -116,7 +110,7 @@ public sealed class UninstallTests
         File.Delete(layout.Metadata);
         File.CreateSymbolicLink(layout.Metadata, referent);
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);
@@ -127,34 +121,30 @@ public sealed class UninstallTests
     }
 
     [Fact]
-    public void MalformedManagedBlockStopsBeforeRemovingTheSkill()
+    public void MalformedManagedBlockIsPreservedWithoutPreventingSkillRemoval()
     {
         using var layout = new UninstallLayout();
         var instructions = "<!-- AEC:BEGIN version=4 -->\ncustom\n<!-- AEC:END -->\n"u8.ToArray();
         File.WriteAllBytes(layout.Agents, instructions);
-        var skill = File.ReadAllBytes(layout.Skill);
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Empty(result.Output);
-        Assert.Contains("supported initialized AEC block", result.Error, StringComparison.Ordinal);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(instructions, File.ReadAllBytes(layout.Agents));
-        Assert.Equal(skill, File.ReadAllBytes(layout.Skill));
+        Assert.False(File.Exists(layout.Skill));
     }
 
     [Fact]
-    public void ResumesWhenManagedInstructionsWereAlreadyRemoved()
+    public void RemovesOfficialMetadataWhenTheSkillFileIsAlreadyAbsent()
     {
         using var layout = new UninstallLayout();
         File.WriteAllText(layout.Agents, "outside\n");
         File.Delete(layout.Skill);
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal($"uninstalled{Environment.NewLine}", result.Output);
-        Assert.Empty(result.Error);
         Assert.Equal("outside\n", File.ReadAllText(layout.Agents));
         Assert.False(File.Exists(layout.Metadata));
     }
@@ -171,11 +161,10 @@ public sealed class UninstallTests
                 "Skills",
                 "1.0.0.md")));
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal($"uninstalled{Environment.NewLine}", result.Output);
-        Assert.Empty(result.Error);
         Assert.False(File.Exists(layout.Skill));
         Assert.False(File.Exists(layout.Metadata));
     }
@@ -192,11 +181,10 @@ public sealed class UninstallTests
                 "Skills",
                 "1.1.0.md")));
 
-        var result = TestApplication.Run("uninstall", "--codex-home", layout.CodexHome);
+        var result = TestApplication.Run("codex", "uninstall", "--home", layout.CodexHome);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal($"uninstalled{Environment.NewLine}", result.Output);
-        Assert.Empty(result.Error);
         Assert.False(File.Exists(layout.Skill));
         Assert.False(File.Exists(layout.Metadata));
     }
@@ -212,16 +200,17 @@ public sealed class UninstallTests
         File.WriteAllBytes(
             poison.Agents,
             AecInstructionBlock.Merge("poison\n"u8.ToArray(), poison.Repository));
+        var selectedAgents = File.ReadAllBytes(selected.Agents);
         var poisonSkill = File.ReadAllBytes(poison.Skill);
         var previous = Environment.GetEnvironmentVariable("CODEX_HOME");
 
         try
         {
             Environment.SetEnvironmentVariable("CODEX_HOME", poison.CodexHome);
-            var result = TestApplication.Run("uninstall", "--codex-home", selected.CodexHome);
+            var result = TestApplication.Run("codex", "uninstall", "--home", selected.CodexHome);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal("selected\n", File.ReadAllText(selected.Agents));
+            Assert.Equal(selectedAgents, File.ReadAllBytes(selected.Agents));
             Assert.False(File.Exists(selected.Skill));
             Assert.Contains("<!-- AEC:BEGIN", File.ReadAllText(poison.Agents), StringComparison.Ordinal);
             Assert.Equal(poisonSkill, File.ReadAllBytes(poison.Skill));
@@ -245,16 +234,15 @@ public sealed class UninstallTests
 
     public static TheoryData<string[], string> InvalidArguments => new()
     {
-        { ["uninstall", "--codex-home"], "--codex-home requires a value." },
-        { ["uninstall", "--codex-home", ""], "--codex-home requires a non-empty path." },
-        { ["uninstall", "--codex-home", "relative"], "--codex-home must be an absolute path." },
+        { ["codex", "uninstall", "--home"], "--home requires a value." },
+        { ["codex", "uninstall", "--home", ""], "--home requires a non-empty path." },
+        { ["codex", "uninstall", "--home", "relative"], "--home must be an absolute path." },
         {
-            ["uninstall", "--codex-home", Path.GetTempPath(), "--codex-home", Path.GetTempPath()],
-            "--codex-home may be specified only once."
+            ["codex", "uninstall", "--home", Path.GetTempPath(), "--home", Path.GetTempPath()],
+            "--home may be specified only once."
         },
-        { ["uninstall", "--repo", Path.GetTempPath()], "Unknown argument: --repo" },
-        { ["uninstall", "unexpected"], "Unknown argument: unexpected" },
-        { ["uninstall", "--codex-home=/tmp/codex"], "Unknown argument: --codex-home=/tmp/codex" }
+        { ["codex", "uninstall", "unexpected"], "Unknown argument: unexpected" },
+        { ["codex", "uninstall", "--home=/tmp/codex"], "Unknown argument: --home=/tmp/codex" }
     };
 
     private sealed class UninstallLayout : IDisposable
