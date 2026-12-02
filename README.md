@@ -120,16 +120,15 @@ repository. Custom-home flags are not covered by that check: use the same
 
 ## What has been verified
 
-| Local harness | macOS ARM64 | Windows x64 | Linux ARM64 |
+| Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | ✓ Historical real-harness checkpoint | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
-| GitHub Copilot | ⚠ Alpha; not real-harness verified | ⚠ Alpha; not real-harness verified | ⚠ Alpha; not real-harness verified |
+| Codex | ✓ User-verified instructions | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
+| GitHub Copilot | ✓ User-verified instructions | ⚠ Alpha; not real-harness verified | ⚠ Alpha; not real-harness verified |
 | Claude and Gemini | ⚠ Not implemented | ⚠ Not implemented | ⚠ Not implemented |
 
-Current 2.0 Codex and Copilot real-harness verification is deferred to
-[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4). The historical
-checkpoint and isolated tests do not establish it. See [verification details
-and historical runs](docs/reference.md#local-harness-verification).
+Ferry verified AEC-managed instructions with both local harnesses on a second
+Mac. See [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4) and
+[verification details and historical runs](docs/reference.md#local-harness-verification).
 
 ## Product roadmap
 
