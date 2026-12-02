@@ -4,16 +4,16 @@
 
 - [x] **Land the provider-first CLI.** #26 and #27 merged in
   [PR #30](https://github.com/ferrywlto/ai-env-as-code/pull/30).
-- [ ] **Back up and apply personal skills in bulk.**
-  [#24](https://github.com/ferrywlto/ai-env-as-code/issues/24) implements both
-  commands on `24_bulk_skill_management`. The routine Debug suite passed all
-  793 tests. Codex CLI `0.167.0-alpha.3.2` and Copilot CLI `1.0.117` discovered
-  the generated greeting skill in isolated personal homes. Codex passed both
-  explicit and ordinary prompt checks with a disposable project-local copy.
-  Both commands now skip missing personal skill directories and include
-  skills left after uninstall. All 22 focused skill and CLI help tests passed.
-  Ferry approved the implementation. Copilot could not authenticate for the
-  prompt checks. Finish those checks in a signed-in Copilot CLI session.
+- [x] **Back up and apply personal skills in bulk.**
+  [#24](https://github.com/ferrywlto/ai-env-as-code/issues/24) merged in
+  [PR #31](https://github.com/ferrywlto/ai-env-as-code/pull/31). The issue
+  records macOS ARM64 discovery from both personal directories and invocation
+  checks using disposable project-local copies.
+- [x] **Audit external file dependencies of enrolled skills.**
+  [#32](https://github.com/ferrywlto/ai-env-as-code/issues/32) adds
+  `aec skills audit` in v3.1.0-alpha.1. All 795 routine tests passed.
+  An isolated smoke check grouped the nine `CONVENTIONS.md` references from
+  the fetched skills. Ferry approved the implementation.
 - [ ] **Publish the official 2.0 release.** Version `2.0.0` is already merged
   and Ferry verified the migrated Codex setup. GitHub publication awaits
   Ferry's request. See the [draft release notes](docs/release-notes-2.0-draft.md).

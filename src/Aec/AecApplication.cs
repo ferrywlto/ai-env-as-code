@@ -57,9 +57,9 @@ public static class AecApplication
 
     private static int RunPersonalSkills(string[] args, TextReader input, TextWriter output)
     {
-        if (args.Length != 4 || args[1] is not ("backup" or "apply") || args[2] != "--repo")
+        if (args.Length != 4 || args[1] is not ("backup" or "apply" or "audit") || args[2] != "--repo")
         {
-            throw new ArgumentException("Usage: aec skills (backup | apply) --repo ABSOLUTE_PATH");
+            throw new ArgumentException("Usage: aec skills (backup | apply | audit) --repo ABSOLUTE_PATH");
         }
 
         var index = 2;
@@ -761,7 +761,7 @@ public static class AecApplication
               aec help
               aec version
               aec upgrade
-              aec skills (backup | apply) --repo ABSOLUTE_PATH
+              aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
               aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]

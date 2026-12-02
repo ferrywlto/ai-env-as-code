@@ -9,7 +9,7 @@ may fetch and fast-forward its tracked default branch. It never pushes.
 Bundled skills can coordinate remote checks and an explicitly approved push
 without depending on GitHub or GitLab.
 
-These examples use the v3 development CLI (`3.0.0-alpha.1`). The data migration
+These examples use the v3 development CLI (`3.1.0-alpha.1`). The data migration
 target is still `2.0`.
 
 ## How it works today
@@ -153,7 +153,7 @@ Part 2 backs up personal skills from existing Codex and Copilot CLI skill
 directories into one Git collection and applies the committed collection to
 those directories. Review duplicate names during backup, then commit the
 chosen versions before applying them. See the
-[two bulk commands](docs/reference.md#personal-skill-backup-and-apply) and
+[personal skill commands](docs/reference.md#personal-skills) and
 [delivery ticket](https://github.com/ferrywlto/ai-env-as-code/issues/24).
 
 ## Read more

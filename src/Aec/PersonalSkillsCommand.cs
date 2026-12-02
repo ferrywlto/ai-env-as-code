@@ -16,6 +16,14 @@ internal static class PersonalSkillsCommand
         var commit = GitRepository.ResolveHeadCommit(repository);
         var codex = FindSkillRoot(codexHome, "Codex", output);
         var copilot = FindSkillRoot(copilotHome, "Copilot", output);
+        if (command == "audit")
+        {
+            var enrolled = ReadCommittedSkills(repository, commit);
+            var codexComplete = SkillDependencyAudit.Run("Codex", codex, enrolled.Keys, output);
+            var copilotComplete = SkillDependencyAudit.Run("Copilot", copilot, enrolled.Keys, output);
+            return codexComplete && copilotComplete ? 0 : 1;
+        }
+
         if (codex is null && copilot is null)
         {
             output.WriteLine("unchanged");
