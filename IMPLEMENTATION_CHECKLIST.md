@@ -17,8 +17,10 @@
 - [ ] **Publish the official 2.0 release.** Version `2.0.0` is already merged
   and Ferry verified the migrated Codex setup. GitHub publication awaits
   Ferry's request. See the [draft release notes](docs/release-notes-2.0-draft.md).
-- [ ] **Real harness verification after 2.0.** Verify Codex and Copilot CLI
-  separately and update the support matrix. See [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
+- [x] **Real harness instruction verification on macOS.** Ferry verified
+  Codex and Copilot CLI on a second Mac. The
+  [support matrix](docs/reference.md#local-harness-verification) reflects the
+  verification recorded in [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
 
 See the [product roadmap](README.md#product-roadmap) for planned work.
 

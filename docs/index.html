@@ -144,18 +144,18 @@ aec version</code></pre>
         </div>
         <div class="support-table-wrap">
           <table class="support-table">
-            <caption>Verification with the actual local harness for 2.0</caption>
+            <caption>Local harness instruction verification</caption>
             <thead>
               <tr>
                 <th scope="col">Harness</th>
-                <th scope="col">macOS ARM64</th>
+                <th scope="col">macOS</th>
                 <th scope="col">Windows x64</th>
                 <th scope="col">Linux ARM64</th>
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Codex</th><td>Migrated setup verified</td><td>Not verified</td><td>Not verified</td></tr>
-              <tr><th scope="row">GitHub Copilot</th><td>Not verified</td><td>Not verified</td><td>Not verified</td></tr>
+              <tr><th scope="row">Codex</th><td>User-verified instructions</td><td>Not verified</td><td>Not verified</td></tr>
+              <tr><th scope="row">GitHub Copilot</th><td>User-verified instructions</td><td>Not verified</td><td>Not verified</td></tr>
               <tr><th scope="row">Claude</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
               <tr><th scope="row">Gemini</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
             </tbody>
@@ -166,8 +166,8 @@ aec version</code></pre>
           operating systems. On macOS ARM64, Codex is in use with a 2.0
           data repository, and AEC status reports its instructions and managed
           configuration in sync. Ferry verified the migrated Codex setup.
-          Further documented harness verification, including GitHub Copilot,
-          remains open in
+          Ferry also verified AEC-managed instructions with Codex and Copilot
+          CLI on a second Mac. See
           <a href="https://github.com/ferrywlto/ai-env-as-code/issues/4">issue #4</a>.
         </p>
         <div class="footer-links">

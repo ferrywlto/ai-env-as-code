@@ -32,10 +32,10 @@ starting a fresh invocation. Review the
 [migration reference](reference.md#interactive-migration-command) and rehearse
 on disposable copies before live use.
 
-Real Codex and GitHub Copilot harness verification is deferred to
-[ticket #4](https://github.com/ferrywlto/ai-env-as-code/issues/4). The
-2.0 migration rehearsals and native runner checks do not prove real harness
-behavior. The Copilot migration rehearsal used synthetic instructions.
+Ferry verified AEC-managed instructions with Codex and GitHub Copilot CLI on
+a second Mac. That check and its limits are recorded in
+[ticket #4](https://github.com/ferrywlto/ai-env-as-code/issues/4). The 2.0
+Copilot migration rehearsal used synthetic instructions.
 
 The executable version and data-format marker `2.0` are separate
 values. Successful migration commits the marker after verification. A late

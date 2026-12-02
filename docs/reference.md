@@ -9,8 +9,6 @@ CLI. The data migration target remains `2.0`.
 
 AEC keeps instructions in a Git repository and copies reviewed, committed
 versions to your local AI tools. See the [README](../README.md) for the workflow.
-Current 2.0 real-harness verification remains open in
-[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
 
 ## Glossary
 
@@ -264,7 +262,7 @@ to the authored sources before rendering affected targets.
   current scope.
 - Releases remain alpha/beta until they have been exercised with the actual
   target harness; a version number alone is not a claim of harness validation.
-  Current 2.0 real-harness checks are deferred to [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
+  See [local harness verification](#local-harness-verification).
 - The platform/provider roadmap starts with Codex on Windows and Linux, then
   Copilot, Claude, and Gemini on macOS, Windows, and Linux.
 - GitHub Actions is manual-only through `workflow_dispatch`. After explicit
@@ -281,12 +279,18 @@ below.
 
 ## Local harness verification
 
-| Harness | macOS ARM64 | Windows x64 | Linux ARM64 |
+| Harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | ✓ Historical checkpoint; 2.0 pending | ⚠ Not verified | ⚠ Not verified |
-| GitHub Copilot | ⚠ Alpha, not verified | ⚠ Alpha, not verified | ⚠ Alpha, not verified |
+| Codex | ✓ User-verified instructions | ⚠ Not verified | ⚠ Not verified |
+| GitHub Copilot | ✓ User-verified instructions | ⚠ Alpha, not verified | ⚠ Alpha, not verified |
 | Claude | ⚠ Not verified | ⚠ Not verified | ⚠ Not verified |
 | Gemini | ⚠ Not verified | ⚠ Not verified | ⚠ Not verified |
+
+Ferry verified that Codex and Copilot CLI picked up and followed AEC-managed
+instructions on a second Mac. The verification record in
+[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4) covers that instruction
+check. The second Mac's OS version, architecture, harness versions, and AEC
+commit were unrecorded.
 
 ✓ records an actual local harness checkpoint; ⚠ means no real-harness
 verification is recorded. Isolated CI covers the Copilot AEC lifecycle on all
@@ -967,8 +971,9 @@ manages `config.json`, or installs/upgrades the skill.
 Exact official predecessor Copilot skills are upgraded during ordinary provider
 `init`; customized skills still fail closed. See [upgrade](#upgrade) and
 [skill enrollment and removal](#skill-enrollment-and-removal) for operations
-that touch only bundled skill files. Copilot real-harness verification is tracked
-in [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
+that touch only bundled skill files. See
+[local harness verification](#local-harness-verification) for the Copilot
+instruction check.
 
 ## status
 
