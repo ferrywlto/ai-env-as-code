@@ -387,7 +387,7 @@ public sealed class ChatGptInitTests
               aec help
               aec version
               aec upgrade
-              aec skills (backup | apply) --repo ABSOLUTE_PATH
+              aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
               aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]

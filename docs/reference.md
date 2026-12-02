@@ -79,8 +79,9 @@ used by your local AI tool. Safety checks and previews do not apply changes.
 | 2.0.0-alpha.3 | Enroll one current-platform/provider target from committed authored sources |
 | 2.0.0-alpha.4 | Guide safe remote preflight and separately approved publication through the bundled skills |
 | 3.0.0-alpha.1 | Provider-first CLI and bundled skill maintenance across enrolled harnesses |
+| 3.1.0-alpha.1 | Read-only audit of personal skill file dependencies |
 
-The development executable reports `3.0.0-alpha.1` through `aec version`.
+The development executable reports `3.1.0-alpha.1` through `aec version`.
 
 </details>
 
@@ -375,14 +376,15 @@ uninstall AEC itself. It verifies the recorded executable and helper paths,
 runs both provider skill removal commands, then removes that executable and
 helper on success. Other AEC binaries and runtime and Git data are preserved.
 
-## Personal skill backup and apply
+## Personal skills
 
 ```text
 aec skills backup --repo ABSOLUTE_PATH
 aec skills apply --repo ABSOLUTE_PATH
+aec skills audit --repo ABSOLUTE_PATH
 ```
 
-Both commands use a Git data repository with a committed HEAD and look for the
+These commands use a Git data repository with a committed HEAD and look for the
 following personal skill directories.
 
 | Harness | Personal skill directory |
@@ -392,7 +394,7 @@ following personal skill directories.
 
 An existing directory participates even if the harness has been uninstalled or
 the bundled `aec` skill was never enrolled. AEC reports and skips a missing
-directory. If both are missing, the command reports `unchanged`.
+directory. If both are missing, backup and apply report `unchanged`.
 The bundled `aec` skill uses [provider enrollment](#skill-enrollment-and-removal).
 
 ```mermaid
@@ -430,6 +432,16 @@ Review any Codex `agents/openai.yaml` containing UI or tool metadata before
 backup. The converter supports the simple `allow_implicit_invocation` policy.
 Verify skills that refer to harness-specific tools or paths in each target
 harness.
+
+**Audit** checks the installed `SKILL.md` for each skill in the committed
+collection. It looks for inline links such as `[Conventions](../CONVENTIONS.md)`
+and reports relative file targets outside the skill directory. Each harness
+report groups identical resolved paths and lists the skills that reference
+them. Audit checks file presence without opening dependency files or changing
+Git or either harness. It exits with 1 if a dependency, enrolled installation
+or harness skills directory is missing. This check looks for simple inline
+link syntax, which can also appear in examples. References in prose, link
+definitions and paths constructed by scripts are outside this check.
 
 ## apply
 

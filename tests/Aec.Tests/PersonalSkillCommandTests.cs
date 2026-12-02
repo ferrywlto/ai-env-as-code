@@ -4,6 +4,70 @@ namespace Aec.Tests;
 public sealed class PersonalSkillCommandTests
 {
     [Fact]
+    public void AuditReportsInstalledSkillDependenciesOncePerHarnessWithoutWriting()
+    {
+        using var layout = new Layout();
+        layout.WriteCanonical("daily-update", "[Shared](../CONVENTIONS.md)");
+        layout.WriteCanonical("jira-query", "[Shared](../../skills/CONVENTIONS.md#jira)");
+        layout.Commit("Enroll skills", "environment/skills");
+        foreach (var home in new[] { layout.CodexHome, layout.CopilotHome })
+        {
+            WriteRuntime(home, "daily-update", """
+                [Shared](../CONVENTIONS.md) [Again](../CONVENTIONS.md)
+                [Bundled](scripts/example.py) [Website](https://example.com) [Anchor](#setup)
+                """);
+            WriteRuntime(home, "jira-query", "[Shared](../../skills/CONVENTIONS.md#jira)");
+            WriteRuntime(home, "unrelated", "[Ignored](../ignored.md)");
+        }
+
+        var codex = Path.Combine(RuntimeSkills(layout.CodexHome), "CONVENTIONS.md");
+        var copilot = Path.Combine(RuntimeSkills(layout.CopilotHome), "CONVENTIONS.md");
+        File.WriteAllText(copilot, "local Jira configuration");
+        var before = SnapshotFiles(layout.CodexHome, layout.CopilotHome);
+        var head = layout.Head();
+        var gitStatus = layout.GitStatus();
+
+        var result = layout.Run("audit");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Error);
+        Assert.Equal(new[]
+        {
+            $"  missing: {codex} (daily-update, jira-query)",
+            $"  present: {copilot} (daily-update, jira-query)"
+        }, result.Output.Split(Environment.NewLine)
+            .Where(line => line.StartsWith("  ", StringComparison.Ordinal)));
+        Assert.DoesNotContain("local Jira configuration", result.Output, StringComparison.Ordinal);
+        AssertSameFiles(before, layout.CodexHome, layout.CopilotHome);
+        Assert.Equal(head, layout.Head());
+        Assert.Equal(gitStatus, layout.GitStatus());
+
+        File.CreateSymbolicLink(codex, copilot);
+        AssertSuccess(layout.Run("audit"));
+        File.Delete(copilot);
+        var dangling = layout.Run("audit");
+        Assert.Equal(1, dangling.ExitCode);
+        Assert.Contains($"missing: {codex}", dangling.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AuditReportsMissingInstallationsAndHarnessRoots()
+    {
+        using var layout = new Layout();
+        layout.WriteCanonical("daily-update", "[Shared](../CONVENTIONS.md)");
+        layout.Commit("Enroll a skill", "environment/skills");
+        Directory.Delete(RuntimeSkills(layout.CopilotHome));
+
+        var result = layout.Run("audit");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Error);
+        Assert.Contains("missing installation: daily-update", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Skipping Copilot: skills directory does not exist", result.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(RuntimeSkills(layout.CopilotHome)));
+    }
+
+    [Fact]
     public void BackupAndApplyRoundTripUsesOnlyCommittedSkills()
     {
         using var layout = new Layout();
