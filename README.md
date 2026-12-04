@@ -9,8 +9,8 @@ may fetch and fast-forward its tracked default branch. It never pushes.
 Bundled skills can coordinate remote checks and an explicitly approved push
 without depending on GitHub or GitLab.
 
-These examples use the v3 development CLI (`3.1.0-alpha.1`). The data migration
-target is still `2.0`.
+These examples use the v3 development CLI. The data migration target is still
+`2.0`.
 
 ## How it works today
 
@@ -44,6 +44,11 @@ committing it. Codex and Copilot `status` and `apply` use enrolled committed
 targets; `backup` can attribute a changed instruction section to its source.
 See the [backup reference](docs/reference.md#backup) for provider-specific details.
 Ordinary provider `init` retains its provider-specific flow.
+
+After updating the data checkout on another machine, use
+`aec apply --repo ABSOLUTE_PATH` in AEC 3.2 to deploy to its enrolled Codex and
+Copilot homes in one pass. Verify the providers individually with their
+`status` commands. See [apply to enrolled providers](docs/reference.md#apply-to-enrolled-providers).
 
 See the [architecture diagrams](docs/architecture.md) for current component
 boundaries and class relationships, and the [glossary](docs/reference.md#glossary)
@@ -91,8 +96,7 @@ You need Git, the .NET 10 SDK, and Xcode Command Line Tools to build. From this
 repository, build and install the self-contained executable for your user:
 
 ```sh
-./scripts/build-osx-arm64.sh
-./scripts/install-osx-arm64.sh
+./scripts/build-and-install-osx-arm64.sh
 aec version
 ```
 

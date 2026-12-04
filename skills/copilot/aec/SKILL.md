@@ -15,10 +15,10 @@ Use the v3 commands in this skill when a block shows older syntax.
 
 For ordinary commands, before an AEC canonical write (`init`, `backup`,
 `render`, or a manual edit)
-or runtime `apply`, inspect Git state and use `aec copilot status` for an existing
-enrolled provider to identify local drift and confirm direction. Skip status
-for a new repository without a baseline. Do not run preflight on unrelated
-replies. `aec copilot status` never checks the remote.
+or runtime `apply`, inspect Git state and use each participating provider's
+`status` to identify local drift and confirm direction. Skip status for a
+new repository without a baseline. Do not run preflight on unrelated replies.
+Provider status never checks the remote.
 
 For a remote-backed repository, identify the remote from the current branch's
 upstream and query its advertised default-branch `HEAD`; assume neither
@@ -122,7 +122,14 @@ targets. A stale digest, edited control block, or multi-section drift stops.
 No attributable drift reports `unchanged`. It never writes runtime or pushes;
 inspect the repository before retrying after a partial write failure.
 
-Only with approval for committed repository-to-runtime deployment:
+With approval to deploy to all enrolled local providers, run
+`aec apply --repo ABSOLUTE_PATH`. It uses `CODEX_HOME` and `COPILOT_HOME` or
+their defaults. Review the per-provider results and verify each participating
+provider with `aec copilot status --repo ABSOLUTE_PATH` or
+`aec codex status --repo ABSOLUTE_PATH`. If a provider fails after an earlier
+one completed, inspect the reported runtimes before retrying.
+
+With approval to deploy to Copilot alone:
 
 ```text
 aec copilot apply --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]

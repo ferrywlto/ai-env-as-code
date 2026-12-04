@@ -17,6 +17,7 @@ public sealed class ProviderFirstCommandTests
         Assert.Contains("aec copilot init --repo", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec chatgpt init --repo", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec upgrade", result.Output, StringComparison.Ordinal);
+        Assert.Contains("aec apply --repo ABSOLUTE_PATH", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec codex install [--home", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec codex uninstall [--home", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec copilot install [--home", result.Output, StringComparison.Ordinal);
@@ -52,6 +53,22 @@ public sealed class ProviderFirstCommandTests
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(result.Output);
         Assert.Contains("Legacy command syntax. Use `aec help`", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Usage: aec apply --repo ABSOLUTE_PATH")]
+    [InlineData("Usage: aec apply --repo ABSOLUTE_PATH", "--repo")]
+    [InlineData("Usage: aec apply --repo ABSOLUTE_PATH", "--all", "--repo", "relative")]
+    [InlineData("Usage: aec apply --repo ABSOLUTE_PATH", "--repo", "relative", "--home", "another")]
+    [InlineData("Usage: aec apply --repo ABSOLUTE_PATH", "--repo", "relative", "--repo", "another")]
+    [InlineData("--repo must be an absolute path", "--repo", "relative")]
+    public void EnrolledApplyRequiresOnlyAnAbsoluteRepository(string expectedDiagnostic, params string[] options)
+    {
+        var result = TestApplication.Run(["apply", .. options]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.Contains(expectedDiagnostic, result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
