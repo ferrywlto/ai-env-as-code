@@ -4,8 +4,8 @@ This is the command and workflow reference. Detailed [migration](migration.md) a
 [build and test](development.md) guides are separate.
 For the diagram-first overview, see the [project README](../README.md).
 Shell commands with relative paths assume the engine repository root unless
-their section says otherwise. The command forms below use the v3 development
-CLI. The data migration target remains `2.0`.
+their section says otherwise. The command forms below use AEC 3.2. The data
+migration target remains `2.0`.
 
 AEC keeps instructions in a Git repository and copies reviewed, committed
 versions to your local AI tools. See the [README](../README.md) for the workflow.
@@ -78,9 +78,7 @@ used by your local AI tool. Safety checks and previews do not apply changes.
 | 2.0.0-alpha.4 | Guide safe remote preflight and separately approved publication through the bundled skills |
 | 3.0.0-alpha.1 | Provider-first CLI and bundled skill maintenance across enrolled harnesses |
 | 3.1.0-alpha.1 | Read-only audit of personal skill file dependencies |
-| 3.2.0-alpha.1 | Apply committed instructions across enrolled providers and build-and-install helpers |
-
-The development executable reports `3.2.0-alpha.1` through `aec version`.
+| 3.2 | Apply committed instructions across enrolled providers and build and install with one platform helper |
 
 </details>
 
@@ -281,23 +279,22 @@ below.
 
 ## Local harness verification
 
-| Harness | macOS | Windows x64 | Linux ARM64 |
+| Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | ✓ User-verified instructions | ⚠ Not verified | ⚠ Not verified |
-| GitHub Copilot | ✓ User-verified instructions | ⚠ Alpha, not verified | ⚠ Alpha, not verified |
-| Claude | ⚠ Not verified | ⚠ Not verified | ⚠ Not verified |
-| Gemini | ⚠ Not verified | ⚠ Not verified | ⚠ Not verified |
+| Codex | AEC 3.2 user-verified on two Macs | No hands-on verification recorded | No hands-on verification recorded |
+| GitHub Copilot CLI | AEC 3.2 user-verified on two Macs | No hands-on verification recorded | No hands-on verification recorded |
+| Claude and Gemini | Not implemented | Not implemented | Not implemented |
 
-Ferry verified that Codex and Copilot CLI picked up and followed AEC-managed
-instructions on a second Mac. The verification record in
-[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4) covers that instruction
-check. The second Mac's OS version, architecture, harness versions, and AEC
-commit were unrecorded.
+Ferry reported verifying AEC 3.2 with both Codex and GitHub Copilot CLI on two
+different Macs. The earlier managed-instruction check is recorded in
+[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
 
-✓ records an actual local harness checkpoint; ⚠ means no real-harness
-verification is recorded. Isolated CI covers the Copilot AEC lifecycle on all
-three platforms and the Windows x64 build and installer; it does not establish
-real-harness verification.
+The AEC 3.2 [Windows x64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241143710)
+and [Linux ARM64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241132977)
+each passed 186 lifecycle tests, the migration rehearsal, the native build
+and isolated install, and the installer and uninstaller checks. These runs
+used isolated fixtures. See [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35)
+for the platform build and installation evidence.
 
 Historical manually dispatched workflows ran focused composition, section,
 `render`, and enrollment tests, plus Native AOT smoke flows with isolated
@@ -390,6 +387,10 @@ aec skills apply --repo ABSOLUTE_PATH
 aec skills audit --repo ABSOLUTE_PATH
 ```
 
+Back up your collection for review and commit. On the destination machine,
+apply the committed collection, then audit the installed skills for missing
+local file dependencies.
+
 These commands use a Git data repository with a committed HEAD and look for the
 following personal skill directories.
 
@@ -463,7 +464,15 @@ homes from `CODEX_HOME` and `COPILOT_HOME`, or the default home directories.
 It validates all participating sources, targets, and runtime bindings against
 one committed revision before the first write. It then applies Codex
 instructions and the managed root `personality`, followed by Copilot instructions.
-The command works against local Git history. Sync the checkout separately.
+Update the local data checkout separately before applying a commit published
+from another machine. After apply, run status for each enrolled provider:
+
+```text
+aec codex status --repo ABSOLUTE_PATH
+aec copilot status --repo ABSOLUTE_PATH
+```
+
+Check for `in_sync` in each provider's managed-state report.
 
 | Result | Meaning |
 |---|---|
@@ -1107,7 +1116,18 @@ managed instructions or project documentation instead.
 
 ## Build, test, and run
 
-See the [build and test guide](development.md) for test strategy, platform builds, and troubleshooting.
+From the engine checkout, run the helper for your platform, then run
+`aec version` to check the installed executable.
+
+| Platform | Build and install |
+|---|---|
+| Apple-silicon macOS | `./scripts/build-and-install-osx-arm64.sh` |
+| Ubuntu Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` |
+| Windows x64 (PowerShell) | `.\scripts\build-and-install-win-x64.ps1` |
+
+Each helper builds the Native AOT executable before running its platform
+installer. See the [build and test guide](development.md) for prerequisites,
+installation paths, and troubleshooting.
 
 ### Test strategy and expected duration
 
@@ -1133,8 +1153,9 @@ See [installation troubleshooting](development.md#codex-cannot-find-a-newly-inst
 
 The tool does not implement `diff`, `verify`, `restore`, manifests, automatic
 ChatGPT capture/deployment, prebuilt binary distribution, or pushing. `render`
-changes repository targets only; public `apply` deploys an enrolled committed
-target for the selected provider and current platform.
+changes repository targets only. Top-level `aec apply` deploys committed
+targets for enrolled providers on the current platform. Provider-specific
+`apply` deploys only the selected provider's target.
 
 Source writes and Git commits operate only on the data repository explicitly
 selected with `--repo`; they never infer or modify the engine repository.

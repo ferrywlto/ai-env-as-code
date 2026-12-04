@@ -181,8 +181,6 @@ footer p { margin: 0; }
   .hero { padding: 5rem 0 4rem; }
   .flow, .card-grid { grid-template-columns: 1fr; }
   .flow-card { min-height: auto; }
-  .flow-steps { order: 2; }
-  .repository { order: 3; }
 }
 
 @media (prefers-color-scheme: light) {

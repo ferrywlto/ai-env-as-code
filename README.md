@@ -9,8 +9,8 @@ may fetch and fast-forward its tracked default branch. It never pushes.
 Bundled skills can coordinate remote checks and an explicitly approved push
 without depending on GitHub or GitLab.
 
-These examples use the v3 development CLI. The data migration target is still
-`2.0`.
+These examples use AEC 3.2. The shared-instruction data format and the
+migration target are both `2.0`.
 
 ## How it works today
 
@@ -45,14 +45,36 @@ targets; `backup` can attribute a changed instruction section to its source.
 See the [backup reference](docs/reference.md#backup) for provider-specific details.
 Ordinary provider `init` retains its provider-specific flow.
 
-After updating the data checkout on another machine, use
-`aec apply --repo ABSOLUTE_PATH` in AEC 3.2 to deploy to its enrolled Codex and
-Copilot homes in one pass. Verify the providers individually with their
-`status` commands. See [apply to enrolled providers](docs/reference.md#apply-to-enrolled-providers).
+After updating the data checkout on another machine, apply its committed
+targets to enrolled Codex and GitHub Copilot CLI homes. For a machine with both
+providers enrolled, run:
+
+```sh
+aec apply --repo /absolute/path/to/aec-data
+aec codex status --repo /absolute/path/to/aec-data
+aec copilot status --repo /absolute/path/to/aec-data
+```
+
+Look for `in_sync` for each provider. See
+[apply to enrolled providers](docs/reference.md#apply-to-enrolled-providers).
 
 See the [architecture diagrams](docs/architecture.md) for current component
 boundaries and class relationships, and the [glossary](docs/reference.md#glossary)
 for capture, preflight, target, preview and fixture.
+
+## Manage personal skills
+
+Keep one personal skill collection in Git for Codex and GitHub Copilot CLI.
+
+| Command | What it does |
+|---|---|
+| `aec skills backup --repo ABSOLUTE_PATH` | Collects installed personal skills in `environment/skills/` for review and commit. |
+| `aec skills apply --repo ABSOLUTE_PATH` | Installs the committed collection into the existing personal skill directories. AEC asks before replacing existing skill copies. |
+| `aec skills audit --repo ABSOLUTE_PATH` | Checks for missing files linked from installed skills outside their skill directories. |
+
+Review and commit the collection after backup, then run `skills apply` and
+`skills audit` on the destination machine. See the [personal skills reference](docs/reference.md#personal-skills)
+for duplicate handling and audit coverage.
 
 ## Where should an instruction go?
 
@@ -122,17 +144,31 @@ Ordinary init checks that the implicit Codex and Copilot homes select the same
 repository. Custom-home flags are not covered by that check: use the same
 `--repo` checkout for both harnesses yourself.
 
+## Build and install on Linux or Windows
+
+Run the helper for your platform from the source checkout, then run
+`aec version` to confirm the installed executable.
+
+| Platform | Build and install |
+|---|---|
+| Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` |
+| Windows x64 (PowerShell) | `./scripts/build-and-install-win-x64.ps1` |
+
+See the [build guide](docs/development.md) for platform prerequisites and
+custom install locations.
+
 ## What has been verified
 
 | Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
 | Codex | ✓ User-verified instructions | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
-| GitHub Copilot | ✓ User-verified instructions | ⚠ Alpha; not real-harness verified | ⚠ Alpha; not real-harness verified |
+| GitHub Copilot CLI | ✓ User-verified instructions | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
 | Claude and Gemini | ⚠ Not implemented | ⚠ Not implemented | ⚠ Not implemented |
 
-Ferry verified AEC-managed instructions with both local harnesses on a second
-Mac. See [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4) and
-[verification details and historical runs](docs/reference.md#local-harness-verification).
+Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs.
+Linux ARM64 and Windows x64 passed automated native build, install, and
+lifecycle smoke checks. See the [verification details](docs/reference.md#local-harness-verification)
+and [3.2 smoke results](https://github.com/ferrywlto/ai-env-as-code/issues/35).
 
 ## Product roadmap
 
@@ -146,18 +182,16 @@ timeline
     section In development
         3.0 Part 1 : Provider-first CLI
         3.0 Part 2 : Personal skills across Codex and Copilot CLI
+        3.1 alpha : Personal skill dependency audit
+        3.2 : One apply command for enrolled providers
     section Planned
         Later : Gemini and Claude integration
 ```
 
 [Part 1](https://github.com/ferrywlto/ai-env-as-code/issues/3) aligns existing
 commands, installers, and bundled guidance around explicit providers.
-Part 2 backs up personal skills from existing Codex and Copilot CLI skill
-directories into one Git collection and applies the committed collection to
-those directories. Review duplicate names during backup, then commit the
-chosen versions before applying them. See the
-[personal skill commands](docs/reference.md#personal-skills) and
-[delivery ticket](https://github.com/ferrywlto/ai-env-as-code/issues/24).
+[Part 2](https://github.com/ferrywlto/ai-env-as-code/issues/24) adds the shared
+personal skill collection.
 
 ## Read more
 
