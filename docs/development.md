@@ -145,6 +145,18 @@ dotnet run --project src/Aec/Aec.csproj -- codex apply \
   --home /absolute/path/to/codex-home
 ```
 
+### Build and install in one step
+
+Run the helper for your platform after installing the build prerequisites below.
+It runs the existing build script, then runs the installer if the build succeeds.
+Omit the optional directory argument to use the installer’s default destination.
+
+| Platform | Default install | Custom install directory |
+|---|---|---|
+| macOS ARM64 | `./scripts/build-and-install-osx-arm64.sh` | `./scripts/build-and-install-osx-arm64.sh --install-dir "/absolute/path/to/bin"` |
+| Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` | `./scripts/build-and-install-linux-arm64.sh --install-dir "/absolute/path/to/bin"` |
+| Windows x64 (PowerShell) | `./scripts/build-and-install-win-x64.ps1` | `./scripts/build-and-install-win-x64.ps1 -InstallDir 'C:\Users\me\Tools\AEC'` |
+
 ### Experimental Native AOT build on Windows x64
 
 Windows builds are experimental; real Windows Codex use remains unverified.

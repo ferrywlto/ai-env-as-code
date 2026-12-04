@@ -35,7 +35,7 @@
           <a class="button secondary" href="https://github.com/ferrywlto/ai-env-as-code">Explore the repository</a>
         </div>
         <p class="verification-note">
-          The development executable reports 3.1.0-alpha.1. The shared
+          The development executable reports 3.2.0-alpha.1. The shared
           instruction data format remains 2.0.
         </p>
       </section>
@@ -54,7 +54,7 @@
           <div class="flow-steps">
             <span><code>aec render</code> creates enrolled portable targets in the repository</span>
             <span>Review and commit the source and target changes</span>
-            <span><code>aec codex apply</code> (or <code>aec copilot apply</code>) deploys committed targets to an enrolled runtime</span>
+            <span><code>aec apply --repo ABSOLUTE_PATH</code> deploys committed targets to enrolled runtimes</span>
             <span>Provider <code>backup</code> captures attributable runtime changes into sources and commits them</span>
             <span>Provider <code>status</code> compares runtime state with committed content</span>
           </div>
@@ -116,8 +116,7 @@
         </p>
         <pre><code>git clone https://github.com/ferrywlto/ai-env-as-code.git
 cd ai-env-as-code
-./scripts/build-osx-arm64.sh
-./scripts/install-osx-arm64.sh
+./scripts/build-and-install-osx-arm64.sh
 aec version</code></pre>
         <p>
           Choose a data repository, initialize AEC, and review and commit the

@@ -39,11 +39,12 @@ public static class AecApplication
                 "upgrade" => RunUpgrade(args, output),
                 "migrate" => RunMigration(args, input, output, error, cancellationToken),
                 "skills" => RunPersonalSkills(args, input, output),
+                "apply" => RunEnrolledApply(args, output, error),
                 "render" => RenderCommand.Run(
                     RequireAbsolutePath(ParseRenderRepository(args), "--repo"), output),
                 AecIdentifiers.Codex or AecIdentifiers.Copilot or AecIdentifiers.ChatGpt =>
                     RunProvider(args, output, error),
-                "init" or "status" or "backup" or "apply" or "uninstall" or "skill" =>
+                "init" or "status" or "backup" or "uninstall" or "skill" =>
                     throw LegacyCommandError(args),
                 _ => throw new ArgumentException($"Unknown command: {args[0]}")
             };
@@ -386,33 +387,87 @@ public static class AecApplication
         }
     }
 
+    private static int RunEnrolledApply(string[] args, TextWriter output, TextWriter error)
+    {
+        if (args.Skip(1).Any(argument => argument.StartsWith("--provider", StringComparison.Ordinal)) ||
+            args.Contains("--codex-home") || args.Contains("--copilot-home"))
+        {
+            throw LegacyCommandError(args);
+        }
+
+        if (args.Length != 3 || args[1] != "--repo")
+        {
+            throw new ArgumentException("Usage: aec apply --repo ABSOLUTE_PATH");
+        }
+
+        var repository = RequireAbsolutePath(args[2], "--repo");
+        var previews = EnrolledApplyPreflight.Read(repository, ResolveCodexHome(null), ResolveCopilotHome(null));
+        var failed = false;
+        foreach (var provider in new[] { AecIdentifiers.Codex, AecIdentifiers.Copilot })
+        {
+            var preview = previews.FirstOrDefault(item => item.Snapshot.Provider == provider);
+            if (preview is null)
+            {
+                output.WriteLine($"{provider}: skipped (not enrolled)");
+                continue;
+            }
+
+            if (failed)
+            {
+                output.WriteLine($"{provider}: not run");
+                continue;
+            }
+
+            string result;
+            try
+            {
+                result = ApplyProvider(preview, error);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                              InvalidOperationException or InvalidDataException or ArgumentException)
+            {
+                error.WriteLine($"error: {provider} apply failed. {exception.Message}");
+                failed = true;
+                continue;
+            }
+
+            output.WriteLine($"{provider}: {result}");
+        }
+
+        return failed ? 1 : 0;
+    }
+
     private static int RunApply(
         ProviderRepositoryOptions options,
         TextWriter output,
         TextWriter warning)
     {
         var repository = RequireAbsolutePath(options.Repository, "--repo");
+        var home = options.Provider == AecIdentifiers.Copilot
+            ? ResolveCopilotHome(options.Home)
+            : ResolveCodexHome(options.Home);
+        var preview = PortableApplyPreview.Create(repository, options.Provider, home);
+        output.WriteLine(ApplyProvider(preview, warning));
+        return 0;
+    }
 
-        if (options.Provider == AecIdentifiers.Copilot)
+    private static string ApplyProvider(PortableApplyPreview preview, TextWriter warning)
+    {
+        var snapshot = preview.Snapshot;
+        if (snapshot.Provider == AecIdentifiers.Copilot)
         {
-            var copilotHome = ResolveCopilotHome(options.Home);
-            // Ordinary apply consumes the enrolled, committed rendered target;
-            // provider init retains its separate first-installation flow.
-            var copilotPreview = PortableApplyPreview.Create(repository, AecIdentifiers.Copilot, copilotHome);
-            var result = PortableInstructionWriter.Apply(copilotPreview.Snapshot);
-            if (PortableApplyPreview.Create(repository, AecIdentifiers.Copilot, copilotHome).WouldReplace)
+            var result = PortableInstructionWriter.Apply(snapshot);
+            var providerHome = Path.GetDirectoryName(preview.RuntimePath)!;
+            var final = PortableApplyPreview.Create(snapshot.Repository, snapshot.Provider, providerHome);
+            if (final.WouldReplace || !string.Equals(final.Snapshot.Commit, snapshot.Commit, StringComparison.Ordinal))
             {
-                throw new IOException("Copilot runtime instructions differ after apply.");
+                throw new IOException(
+                    $"Could not verify Copilot apply against the reviewed commit. Inspect {preview.RuntimePath} before retrying.");
             }
 
-            output.WriteLine(result);
-            return 0;
+            return result;
         }
 
-        var codexHome = ResolveCodexHome(options.Home);
-        // Ordinary apply now consumes the enrolled rendered target. Init and
-        // attachment retain their checkpointed legacy writer separately.
-        var preview = PortableApplyPreview.Create(repository, AecIdentifiers.Codex, codexHome);
         if (preview.CodexConfig?.Inserted == true)
         {
             warning.WriteLine(
@@ -420,8 +475,7 @@ public static class AecApplication
                 "the committed value will be added.");
         }
 
-        output.WriteLine(PortableCodexWriter.Apply(preview));
-        return 0;
+        return PortableCodexWriter.Apply(preview);
     }
 
     private static string ParseRenderRepository(string[] args)
@@ -763,6 +817,7 @@ public static class AecApplication
               aec upgrade
               aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
+              aec apply --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
               aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
               aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]

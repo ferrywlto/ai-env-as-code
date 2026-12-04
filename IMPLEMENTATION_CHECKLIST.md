@@ -2,6 +2,13 @@
 
 ## Current progress
 
+- [ ] **Apply committed instructions across enrolled providers.**
+  [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35) has the CLI entry
+  point, shared preflight, sequential deployment, updated guidance in the
+  user guide and bundled skills, and platform build-and-install helpers.
+  The macOS helper passed a native build and isolated install. The 3.2 alpha
+  smoke workflows exercise the Linux ARM64 and Windows x64 helpers. Next,
+  review the combined changes, then run both workflows on the published branch.
 - [x] **Land the provider-first CLI.** #26 and #27 merged in
   [PR #30](https://github.com/ferrywlto/ai-env-as-code/pull/30).
 - [x] **Back up and apply personal skills in bulk.**

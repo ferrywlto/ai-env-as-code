@@ -78,8 +78,9 @@ used by your local AI tool. Safety checks and previews do not apply changes.
 | 2.0.0-alpha.4 | Guide safe remote preflight and separately approved publication through the bundled skills |
 | 3.0.0-alpha.1 | Provider-first CLI and bundled skill maintenance across enrolled harnesses |
 | 3.1.0-alpha.1 | Read-only audit of personal skill file dependencies |
+| 3.2.0-alpha.1 | Apply committed instructions across enrolled providers and build-and-install helpers |
 
-The development executable reports `3.1.0-alpha.1` through `aec version`.
+The development executable reports `3.2.0-alpha.1` through `aec version`.
 
 </details>
 
@@ -182,7 +183,7 @@ flowchart LR
     A["A: review source edit<br/>render and commit"] -->|"approved Git push"| Remote[(Git remote)]
     Remote -->|"B: exact-byte clone<br/>or fetch + fast-forward"| B["B: local committed target"]
     B --> Confirm["First attachment: confirm local checkout path"]
-    Confirm --> Apply["Provider apply, then status"]
+    Confirm --> Apply["Apply to enrolled providers, then check status"]
     Apply --> Runtime["B runtime: shared target<br/>plus B's local AEC block"]
 ```
 
@@ -204,11 +205,12 @@ Git may use any host; AEC does not perform the transport. On another machine:
    obtain confirmation and rerun with `--force-path-change`. This changes local
    runtime instructions/config as needed, while committed canonical files and
    Git HEAD stay unchanged. A conflicting other implicit harness still stops.
-3. Run the selected provider's `apply` and `status` commands with the same
-   `--repo ABSOLUTE_PATH`. Use `--home` consistently when a custom home is required.
-   Both machines share committed authored text; each runtime block names its own
-   checkout. The initial apply may report `unchanged` because init already used
-   the committed portable target.
+3. Run `aec apply --repo ABSOLUTE_PATH` to deploy to enrolled local providers.
+   For custom homes, set `CODEX_HOME` or `COPILOT_HOME` before running it.
+   Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
+   or `aec copilot status --repo ABSOLUTE_PATH`. Both machines share committed
+   authored text, and each runtime block names its own checkout. Initial apply
+   may report `unchanged` because init already used the committed target.
 4. For later updates, A reviews the source/target change, commits, and obtains
    push approval. B checks its tracked remote's advertised default-branch tip;
    after approval, explicitly fetches and fast-forwards only a clean, strictly
@@ -446,6 +448,33 @@ Git or either harness. It exits with 1 if a dependency, enrolled installation
 or harness skills directory is missing. This check looks for simple inline
 link syntax, which can also appear in examples. References in prose, link
 definitions and paths constructed by scripts are outside this check.
+
+## Apply to enrolled providers
+
+AEC 3.2 can apply the selected data checkout to both enrolled local harnesses
+in one invocation:
+
+```text
+aec apply --repo ABSOLUTE_PATH
+```
+
+`--repo` takes the absolute path to the data repository root. AEC resolves
+homes from `CODEX_HOME` and `COPILOT_HOME`, or the default home directories.
+It validates all participating sources, targets, and runtime bindings against
+one committed revision before the first write. It then applies Codex
+instructions and the managed root `personality`, followed by Copilot instructions.
+The command works against local Git history. Sync the checkout separately.
+
+| Result | Meaning |
+|---|---|
+| `applied` | AEC updated the provider's runtime. |
+| `unchanged` | The runtime already matched the committed target. |
+| `skipped (not enrolled)` | The selected home lacks an AEC-managed runtime. Skips alone exit 0. |
+| Preflight error | AEC exits 1 before any runtime write. Check the reported target, source, or binding. |
+| Apply error | AEC exits 1 and prints the failed provider and any completed results. Earlier writes remain in place. An enrolled provider still waiting to apply reports `not run`. |
+
+Use `aec codex apply` or `aec copilot apply` when deploying one provider, including
+when selecting that provider's home with `--home`.
 
 ## apply
 

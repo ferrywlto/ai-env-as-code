@@ -18,9 +18,10 @@ Use the v3 commands in this skill when a block shows older syntax.
 
 - `aec help` lists supported command forms without changing state.
 - Run exactly `aec version` without options, not `aec --version`.
-- `aec codex status --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]` is read-only.
-  It compares the enrolled committed target with local instructions and the
-  managed root `personality` semantically, ignoring unrelated runtime TOML.
+- `aec codex status --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]` and
+  `aec copilot status --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]` are read-only.
+  They compare the enrolled committed target with local instructions. Codex
+  also checks the managed root `personality`, ignoring unrelated runtime TOML.
   `different` and `missing` mean drift, not command failure.
 
 If the requested data-flow direction is unclear, run `status` and ask the user to
@@ -30,10 +31,10 @@ choose. Never invent an automatic `sync` operation.
 
 For ordinary commands, before an AEC canonical write (`init`, `backup`,
 `render`, or a manual edit)
-or runtime `apply`, inspect Git state and use `aec codex status` for an existing
-enrolled provider to identify local drift and confirm direction. Skip status
-for a new repository without a baseline. Do not run preflight on unrelated
-replies. `aec codex status` never checks the remote.
+or runtime `apply`, inspect Git state and use each participating provider's
+`status` to identify local drift and confirm direction. Skip status for a
+new repository without a baseline. Do not run preflight on unrelated replies.
+Provider status never checks the remote.
 
 For a remote-backed repository, identify the remote from the current branch's
 upstream and query its advertised default-branch `HEAD`; assume neither
@@ -215,8 +216,14 @@ writes runtime, captures unrelated TOML, or pushes.
 
 ## Apply Git to runtime
 
+With approval to deploy to all enrolled local providers, run
+`aec apply --repo ABSOLUTE_PATH`. It uses `CODEX_HOME` and `COPILOT_HOME` or
+their defaults. Review the per-provider results and verify each participating
+provider with its status command. If a provider fails after an earlier one
+completed, inspect the reported runtimes before retrying.
+
 Run `aec codex apply --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]` only with
-approval to replace runtime. It deploys the enrolled committed target into an
+approval to replace Codex runtime. It deploys the enrolled committed target into an
 existing, correctly bound runtime `AGENTS.md`; use ordinary init if that file
 is missing. It adds/updates only the committed root personality (creating
 `config.toml` if missing), preserves unrelated runtime TOML, and warns before

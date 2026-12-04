@@ -27,7 +27,7 @@ jobs:
         run: |
           dotnet test tests/Aec.Tests/Aec.Tests.csproj `
             --configuration Release `
-            --filter 'FullyQualifiedName~InstructionComposerTests|FullyQualifiedName~InstructionSectionsTests|FullyQualifiedName~RenderCommandTests|FullyQualifiedName~SharedEnrollmentTests|FullyQualifiedName~PortableCodexStatusCommandTests|FullyQualifiedName~PortableCopilotStatusCommandTests|FullyQualifiedName~PortableCodexApplyCommandTests|FullyQualifiedName~PortableCopilotApplyCommandTests|FullyQualifiedName~PortableCodexBackupCommandTests|FullyQualifiedName~PortableCopilotBackupCommandTests|FullyQualifiedName~SkillEnrollmentTests|FullyQualifiedName~UpgradeTests|FullyQualifiedName~UninstallTests|FullyQualifiedName~VersionCommandTests' `
+            --filter 'FullyQualifiedName~InstructionComposerTests|FullyQualifiedName~InstructionSectionsTests|FullyQualifiedName~RenderCommandTests|FullyQualifiedName~SharedEnrollmentTests|FullyQualifiedName~PortableCodexStatusCommandTests|FullyQualifiedName~PortableCopilotStatusCommandTests|FullyQualifiedName~PortableCodexApplyCommandTests|FullyQualifiedName~PortableCopilotApplyCommandTests|FullyQualifiedName~PortableCodexBackupCommandTests|FullyQualifiedName~PortableCopilotBackupCommandTests|FullyQualifiedName~SkillEnrollmentTests|FullyQualifiedName~UpgradeTests|FullyQualifiedName~UninstallTests|FullyQualifiedName~VersionCommandTests|FullyQualifiedName~EnrolledApply|FullyQualifiedName~ProviderFirstCommandTests' `
             --blame-hang --blame-hang-timeout 30s --blame-hang-dump-type none
           if ($LASTEXITCODE -ne 0) { throw 'Portable lifecycle tests failed.' }
       # Separate the Git-heavy rehearsal from smaller tests; local macOS runs
@@ -40,9 +40,19 @@ jobs:
             --filter 'FullyQualifiedName~LegacyMigrationTests' `
             --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
           if ($LASTEXITCODE -ne 0) { throw 'Legacy migration rehearsal failed.' }
-      - name: Build Native AOT executable
+      - name: Build and install Native AOT executable in a fixture
         shell: pwsh
-        run: ./scripts/build-win-x64.ps1
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'aec-helper'
+          $env:CODEX_HOME = Join-Path $fixture 'codex-home'
+          $env:COPILOT_HOME = Join-Path $fixture 'copilot-home'
+          $installDir = Join-Path $fixture 'custom bin'
+          ./scripts/build-and-install-win-x64.ps1 -InstallDir $installDir
+          $artifactHash = (Get-FileHash -LiteralPath './artifacts/aec-win-x64/aec.exe').Hash
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $installDir 'aec.exe')).Hash
+          if ($installedHash -cne $artifactHash) {
+            throw 'Installed executable differs from the build artifact.'
+          }
       - name: Smoke-test command dispatch
         shell: pwsh
         run: |
@@ -57,6 +67,9 @@ jobs:
           }
           if (-not (($help -join "`n") -match 'aec upgrade')) {
             throw 'aec help omitted the global upgrade command.'
+          }
+          if (-not (($help -join "`n") -match 'aec apply --repo ABSOLUTE_PATH')) {
+            throw 'aec help omitted the bulk apply command.'
           }
           Write-Output $help
       - name: Test isolated install, both portable providers, render, and uninstall
