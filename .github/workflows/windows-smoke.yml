@@ -22,6 +22,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'git fetch failed.' }
           git checkout --detach FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { throw 'git checkout failed.' }
+      - name: Check Windows PowerShell 5.1 prerequisite guidance
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in @('build-win-x64', 'install-win-x64', 'build-and-install-win-x64')) {
+            $script = Join-Path $PWD "scripts/$name.ps1"
+            $output = & powershell.exe -NoProfile -NonInteractive -File $script 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $output -notmatch 'PowerShell 7 is required') {
+              throw "Expected PowerShell 7 guidance from ${name}: $output"
+            }
+            Write-Output "$name reported the PowerShell 7 prerequisite."
+          }
+          # The runner would otherwise forward the last expected child exit code.
+          exit 0
       - name: Test portable instruction lifecycle on Windows x64
         shell: pwsh
         run: |

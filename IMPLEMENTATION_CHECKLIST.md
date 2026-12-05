@@ -2,6 +2,12 @@
 
 ## Current progress
 
+- [ ] **Fix Windows x64 build and install checks.**
+  [#39](https://github.com/ferrywlto/ai-env-as-code/issues/39) has PowerShell 7
+  and architecture checks, Native AOT linker guidance, and a Windows smoke
+  check for the three script entry points under Windows PowerShell 5.1.
+  All three scripts parse and reject macOS under PowerShell 7. Next, review
+  this change, update the Windows documentation, and verify on Windows.
 - [ ] **Apply committed instructions across enrolled providers.**
   [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35) has the CLI entry
   point, shared preflight, sequential deployment, updated guidance in the
