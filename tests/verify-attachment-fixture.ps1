@@ -107,6 +107,7 @@ try {
     # The initial bundle contains authored policy for both OSes. Enrollment is
     # deliberately executed on the destination to generate its local targets.
     $targetPaths = @()
+    $destinationCommit = $sourceCommit
     foreach ($provider in $providers) {
         $name = $provider.Name
         $targetRelative = "environment/targets/$platform/$name/$($provider.File)"
@@ -114,16 +115,18 @@ try {
         if ($enrollment.Trim() -cne "enrolled $targetRelative") {
             throw "Unexpected $name enrollment result. $enrollment"
         }
+        if ((Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')) -cne $destinationCommit) {
+            throw "$name target enrollment committed automatically."
+        }
+
+        # Enrollment requires a clean checkout before generating the next target.
+        Invoke-FixtureGit @('-C', $repo, 'add', '--', $targetRelative)
+        Invoke-FixtureGit @('-C', $repo, '-c', 'user.name=AEC Fixture', '-c',
+            'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m',
+            "Enroll destination $name target for $platform")
         $targetPaths += $targetRelative
+        $destinationCommit = Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')
     }
-    if ((Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')) -cne $sourceCommit) {
-        throw 'Target enrollment committed automatically.'
-    }
-    Invoke-FixtureGit (@('-C', $repo, 'add', '--') + $targetPaths)
-    Invoke-FixtureGit @('-C', $repo, '-c', 'user.name=AEC Fixture', '-c',
-        'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m',
-        "Enroll destination $platform targets")
-    $destinationCommit = Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')
     $changedPaths = @(Invoke-FixtureGit @('-C', $repo, 'diff', '--name-only', $sourceCommit, $destinationCommit))
     if ($changedPaths.Count -ne $targetPaths.Count -or
         @(Compare-Object -ReferenceObject $targetPaths -DifferenceObject $changedPaths -CaseSensitive).Count -ne 0) {
