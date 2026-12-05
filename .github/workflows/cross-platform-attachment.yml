@@ -1,0 +1,94 @@
+name: Windows and macOS attachment
+
+"on":
+  workflow_dispatch:
+  # Run this branch before the new manual workflow is available on main.
+  push:
+    branches: [40_fix_windows_macos_attachment]
+
+permissions: {}
+
+jobs:
+  macos-fixture:
+    name: Initialize on macOS ARM64
+    runs-on: macos-15
+    timeout-minutes: 15
+    outputs:
+      bundle: ${{ steps.fixture.outputs.bundle }}
+    steps:
+      - &checkout
+        name: Check out requested commit
+        shell: pwsh
+        run: |
+          git init --quiet .
+          if ($LASTEXITCODE -ne 0) { throw 'git init failed.' }
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          if ($LASTEXITCODE -ne 0) { throw 'git remote add failed.' }
+          git fetch --depth 1 origin $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'git fetch failed.' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git checkout failed.' }
+      - &build
+        name: Build AEC for the fixture
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'aec-attachment-build'
+          dotnet build src/Aec/Aec.csproj --configuration Release --output $output
+          if ($LASTEXITCODE -ne 0) { throw 'AEC build failed.' }
+      - &create
+        name: Bundle the synthetic repository
+        id: fixture
+        shell: pwsh
+        run: |
+          $aec = Join-Path $env:RUNNER_TEMP 'aec-attachment-build/Aec.dll'
+          $bundle = Join-Path $env:RUNNER_TEMP 'source.bundle'
+          ./tests/create-attachment-fixture.ps1 -AecProject $aec -FixtureBundle $bundle
+          # This bundle contains only synthetic test content. Bound its size so
+          # the downstream Windows runner can receive it in an environment value.
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($bundle))
+          if ($encoded.Length -gt 24000) { throw 'Synthetic Git bundle exceeds the fixture size limit.' }
+          "bundle=$encoded" >> $env:GITHUB_OUTPUT
+
+  windows-fixture:
+    name: Initialize on Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 15
+    outputs:
+      bundle: ${{ steps.fixture.outputs.bundle }}
+    steps:
+      - *checkout
+      - *build
+      - *create
+
+  macos-to-windows:
+    name: Attach macOS repository on Windows x64
+    needs: macos-fixture
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      AEC_SOURCE_PLATFORM: macos-arm64
+      AEC_FIXTURE_BUNDLE: ${{ needs.macos-fixture.outputs.bundle }}
+    steps:
+      - *checkout
+      - *build
+      - &verify
+        name: Verify attachment and apply
+        shell: pwsh
+        run: |
+          $aec = Join-Path $env:RUNNER_TEMP 'aec-attachment-build/Aec.dll'
+          $bundle = Join-Path $env:RUNNER_TEMP 'source.bundle'
+          [IO.File]::WriteAllBytes($bundle, [Convert]::FromBase64String($env:AEC_FIXTURE_BUNDLE))
+          ./tests/verify-attachment-fixture.ps1 -AecProject $aec -FixtureBundle $bundle -SourcePlatform $env:AEC_SOURCE_PLATFORM
+
+  windows-to-macos:
+    name: Attach Windows repository on macOS ARM64
+    needs: windows-fixture
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      AEC_SOURCE_PLATFORM: windows-x64
+      AEC_FIXTURE_BUNDLE: ${{ needs.windows-fixture.outputs.bundle }}
+    steps:
+      - *checkout
+      - *build
+      - *verify
