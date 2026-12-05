@@ -161,19 +161,14 @@ the skill and applies committed `AGENTS.md` and personality, even if either
 runtime file is missing. It neither backs up runtime nor commits. A legacy
 repository lacking committed canonical config stops; do not invent a value.
 
-If the committed Codex `AGENTS.md` records a different repository path, show
-both paths and ask for explicit confirmation before any mutation. Only then run:
-
-```text
-aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] --force-path-change
-```
+If ordinary Codex init prompts about a different recorded repository path,
+show both paths and obtain explicit user confirmation before supplying `yes`.
 
 This installs the skill and binds only the local runtime AEC block to the
 selected repository path while applying the committed Codex instructions and
 personality. It leaves canonical bytes and Git `HEAD` unchanged. A later init
-on the already-bound checkout needs no flag and leaves runtime unchanged;
-use `aec codex status` and `aec codex apply` for drift. Never use the flag for a
-fresh/partial repository, ChatGPT provider init, or `apply`.
+on the already-bound checkout skips confirmation and leaves runtime unchanged.
+Use `aec codex status` and `aec codex apply` for drift.
 For implicit homes, init stops if the other harness is bound to a different
 checkout; the flag cannot override that conflict. Explicit custom-home flags
 remain available but are outside this cross-harness check.
@@ -192,7 +187,7 @@ confirmed ordinary-init flow first.
 Local Copilot CLI initialization:
 
 ```text
-aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
@@ -201,8 +196,9 @@ Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
 `config.json`, stage, commit, push, or invoke Copilot. Use the `aec copilot`
 group for Copilot lifecycle commands.
 For a pulled checkout whose committed Copilot source records another machine's
-path, ask before using `--force-path-change`; confirmed init changes only the
-local runtime binding, not Git history. A conflicting implicit Codex checkout
+path, obtain explicit user confirmation before supplying `yes` to init.
+Confirmed init changes the local runtime binding and keeps Git history intact.
+A conflicting implicit Codex checkout
 still stops.
 
 ## Back up runtime to Git

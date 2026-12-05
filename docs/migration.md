@@ -135,7 +135,7 @@ Copilot source, enrollment, and deployment when that harness is not used.
 2. Run the installer for the current development executable. The installer also
    refreshes enrolled bundled skills. Confirm each selected local home belongs to
    this checkout. If attaching a different checkout path, use ordinary provider `init`
-   and obtain approval before `--force-path-change`, as described below. Keep
+   and enter `yes` at its path confirmation prompt after review. Keep
    both local harnesses on the same checkout.
 3. Review a complete split of the **existing committed** instruction bodies,
    excluding only AEC-generated control blocks. Account for every paragraph,

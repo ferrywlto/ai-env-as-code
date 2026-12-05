@@ -87,7 +87,7 @@ committed target; stop if enrollment is absent.
 Ordinary Copilot initialization:
 
 ```text
-aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
@@ -97,8 +97,8 @@ With an implicit home, init stops if implicit Codex is bound to another data
 checkout. An explicit custom-home flag is outside this cross-harness check;
 keep both harnesses on one checkout yourself.
 For a pulled checkout whose committed Copilot source records another machine's
-path, stop and ask before rerunning init with `--force-path-change`. This binds
-only the local runtime block, without a path-only repository commit. A
+path, obtain explicit user confirmation before supplying `yes` to init.
+Confirmed init changes the local runtime binding and keeps Git history intact. A
 conflicting implicit Codex checkout still stops.
 
 Read-only comparison with the committed current-platform target and local AEC

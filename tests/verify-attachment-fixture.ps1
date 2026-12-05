@@ -19,13 +19,13 @@ function Invoke-FixtureGit([string[]]$Arguments) {
     $lines
 }
 
-function Invoke-FixtureAec([string[]]$Arguments, [int]$ExpectedExitCode = 0) {
-    $lines = @(& dotnet $AecProject @Arguments 2>&1)
-    $message = $lines -join "`n"
-    if ($LASTEXITCODE -ne $ExpectedExitCode) {
-        throw "aec $Arguments returned $LASTEXITCODE, expected ${ExpectedExitCode}. $message"
+function Invoke-FixtureAec([string[]]$Arguments, [int]$ExpectedExitCode = 0, [string[]]$InputLines = @()) {
+    $lines = @($InputLines | & dotnet $AecProject @Arguments 2>&1)
+    $diagnostics = @($lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+    if ($LASTEXITCODE -ne $ExpectedExitCode -or ($ExpectedExitCode -ne 0 -and $diagnostics.Count -ne 0)) {
+        throw "aec $Arguments returned $LASTEXITCODE, expected ${ExpectedExitCode}. $($lines -join "`n")"
     }
-    $message
+    ($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n"
 }
 
 $platform = if ($IsWindows) { 'windows-x64' } elseif ($IsMacOS) { 'macos-arm64' } else {
@@ -86,15 +86,21 @@ try {
             throw "Canonical $name binding does not record the advertised source platform: $recorded"
         }
 
-        $declined = Invoke-FixtureAec @($name, 'init', '--repo', $repo) -ExpectedExitCode 1
-        if ($declined -notmatch 'bound to a different data repository' -or
-            $declined -notmatch '--force-path-change' -or
-            @(Get-ChildItem -LiteralPath $provider.Home -Force).Count -ne 0) {
-            throw "$name did not require confirmation before modifying its new home. $declined"
+        $initArguments = @($name, 'init', '--repo', $repo)
+        $prompt = "AEC was bind to $recorded, do you want to use $repo for this local setup?"
+        foreach ($inputCase in @(
+            @{ Name = 'no'; Lines = @('no') },
+            @{ Name = 'EOF'; Lines = @() }
+        )) {
+            $declined = Invoke-FixtureAec $initArguments -ExpectedExitCode 1 -InputLines $inputCase.Lines
+            if ($declined -cne $prompt -or @(Get-ChildItem -LiteralPath $provider.Home -Force).Count -ne 0) {
+                throw "$name changed its runtime or printed an unexpected prompt after $($inputCase.Name). $declined"
+            }
         }
 
-        $attached = Invoke-FixtureAec @($name, 'init', '--repo', $repo, '--force-path-change')
-        if ($attached -notmatch '(?m)^initialized\s*$') {
+        $attached = Invoke-FixtureAec $initArguments -InputLines @('yes')
+        $expectedAttachment = "${prompt}`nThis machine is now bound to the AEC data repository at $repo."
+        if ($attached -cne $expectedAttachment) {
             throw "Unexpected $name attachment result. $attached"
         }
         $runtime = [IO.File]::ReadAllText((Join-Path $provider.Home $provider.File))

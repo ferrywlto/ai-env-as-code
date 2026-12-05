@@ -7,7 +7,7 @@ internal static class InitCommand
     public static int Run(
         string directoryPath,
         string codexHome,
-        bool forcePathChange,
+        TextReader input,
         TextWriter output,
         TextWriter warning)
     {
@@ -16,12 +16,6 @@ internal static class InitCommand
         AecApplication.EnsureNoLinksInExistingPath(codexHome, "Codex home path");
         AecApplication.EnsureRealDirectory(codexHome, "Codex home");
         RuntimePathGuard.EnsureRuntimeOutsideRepository(directoryPath, codexHome);
-
-        if (isFreshTarget && forcePathChange)
-        {
-            throw new InvalidOperationException(
-                "--force-path-change requires an existing initialized repository.");
-        }
 
         var runtimePath = Path.Combine(codexHome, "AGENTS.md");
         EnsureGitIsAvailable();
@@ -47,7 +41,7 @@ internal static class InitCommand
                     directoryPath,
                     codexHome,
                     runtimePath,
-                    forcePathChange,
+                    input,
                     completed,
                     platform,
                     output,
@@ -58,16 +52,10 @@ internal static class InitCommand
                 directoryPath,
                 codexHome,
                 runtimePath,
-                forcePathChange,
+                input,
                 completed,
                 output,
                 warning);
-        }
-
-        if (!isFreshTarget && forcePathChange)
-        {
-            throw new InvalidOperationException(
-                "--force-path-change requires an existing initialized repository, not a partial baseline.");
         }
 
         // Fresh and partial-baseline flows validate all managed runtime input before
@@ -197,7 +185,7 @@ internal static class InitCommand
         string repository,
         string codexHome,
         string runtimePath,
-        bool forcePathChange,
+        TextReader input,
         CompletedSnapshot completed,
         TextWriter output,
         TextWriter warning)
@@ -206,20 +194,13 @@ internal static class InitCommand
             completed.Binding.Repository,
             repository);
         var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Runtime target");
-        var runtimeBinding = pathMatches || runtime is null
+        var runtimeBinding = runtime is null
             ? null
             : AecInstructionBlock.ReadRepositoryBinding(runtime);
+        var existingRepository = runtimeBinding?.Repository ?? completed.Binding.Repository;
+        var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         var alreadyBoundLocally = !pathMatches && runtimeBinding is not null &&
-            AecInstructionBlock.RepositoryPathsEqual(runtimeBinding.Repository, repository);
-        if (!pathMatches && !forcePathChange && !alreadyBoundLocally)
-        {
-            throw new InvalidOperationException(
-                "Initialized AEC instructions are bound to a different data repository. " +
-                $"Recorded repository: {completed.Binding.Repository}. " +
-                $"Selected repository: {repository}. " +
-                "Confirm the path change, then rerun `aec codex init` with --force-path-change.");
-        }
-
+            !changesBinding;
         // Preflight both managed runtime inputs before installing the skill or
         // applying a local rebind; Apply repeats the reads before changing either file.
         var runtimeConfigPath = Path.Combine(codexHome, "config.toml");
@@ -238,6 +219,15 @@ internal static class InitCommand
             runtimeConfig,
             runtimeConfigPath,
             desiredPersonality);
+
+        if (changesBinding)
+        {
+            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            {
+                return 1;
+            }
+            LocalRepositoryBinding.EnsureUnchanged(repository, completed.Commit, runtimePath, runtime);
+        }
 
         if (alreadyBoundLocally)
         {
@@ -275,7 +265,14 @@ internal static class InitCommand
                 completed.Commit,
                 completed.Content,
                 completed.Config);
-            output.WriteLine("initialized");
+            if (changesBinding)
+            {
+                LocalRepositoryBinding.WriteChanged(repository, output);
+            }
+            else
+            {
+                output.WriteLine("initialized");
+            }
             return 0;
         }
 
@@ -304,7 +301,7 @@ internal static class InitCommand
             completed.Config,
             rebound);
 
-        output.WriteLine("initialized");
+        LocalRepositoryBinding.WriteChanged(repository, output);
         return 0;
     }
 
@@ -312,7 +309,7 @@ internal static class InitCommand
         string repository,
         string codexHome,
         string runtimePath,
-        bool forcePathChange,
+        TextReader input,
         CompletedSnapshot completed,
         string platform,
         TextWriter output,
@@ -331,17 +328,8 @@ internal static class InitCommand
             throw new InvalidOperationException(
                 "Codex runtime instructions are bound to a different AEC platform.");
         }
-        var canonicalPathMatches = AecInstructionBlock.RepositoryPathsEqual(
-            completed.Binding.Repository, repository);
-        if (!forcePathChange &&
-            ((!canonicalPathMatches && !locallyBound) ||
-             (runtimeBinding is not null && !locallyBound)))
-        {
-            throw new InvalidOperationException(
-                "Codex instructions record a different data repository. " +
-                "Confirm the local path change, then rerun `aec codex init` with --force-path-change.");
-        }
-
+        var existingRepository = runtimeBinding?.Repository ?? completed.Binding.Repository;
+        var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         var configPath = Path.Combine(codexHome, "config.toml");
         var runtimeConfig = AecApplication.ReadOptionalTextFile(configPath, "Runtime config");
         var personality = CodexPersonalityConfig.ReadCanonical(
@@ -349,6 +337,15 @@ internal static class InitCommand
             Path.Combine(repository, AecApplication.ConfigSourceRelativePath));
         var configUpdate = CodexPersonalityConfig.PlanRuntimeUpdate(
             runtimeConfig, configPath, personality);
+
+        if (changesBinding)
+        {
+            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            {
+                return 1;
+            }
+            LocalRepositoryBinding.EnsureUnchanged(repository, completed.Commit, runtimePath, runtime);
+        }
 
         // A locally bound portable runtime belongs to status/apply, not init.
         // A legacy block is upgraded once so this enrollment uses its target.
@@ -411,7 +408,14 @@ internal static class InitCommand
                 exception);
         }
 
-        output.WriteLine("initialized");
+        if (changesBinding)
+        {
+            LocalRepositoryBinding.WriteChanged(repository, output);
+        }
+        else
+        {
+            output.WriteLine("initialized");
+        }
         return 0;
     }
 

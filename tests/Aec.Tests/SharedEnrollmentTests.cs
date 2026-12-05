@@ -71,12 +71,13 @@ public sealed class SharedEnrollmentTests
         var canonicalPath = Path.Combine(pulled, canonicalRelativePath);
         var canonicalBefore = File.ReadAllBytes(canonicalPath);
         var headBefore = TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim();
-        var attached = provider == "codex"
-            ? TestApplication.Run("codex", "init", "--repo", pulled, "--home", secondHome,
-                "--force-path-change")
-            : TestApplication.Run("copilot", "init", "--repo", pulled,
-                "--home", secondHome, "--force-path-change");
+        using var confirmation = new StringReader("yes\n");
+        var attached = TestApplication.Run(confirmation, provider, "init", "--repo", pulled, "--home", secondHome);
         Assert.True(attached.ExitCode == 0, attached.Error);
+        Assert.Equal(
+            $"AEC was bind to {layout.Repository}, do you want to use {pulled} for this local setup?{Environment.NewLine}" +
+            $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}",
+            attached.Output);
         var runtimePath = Path.Combine(secondHome, provider == "codex"
             ? "AGENTS.md" : "copilot-instructions.md");
         var runtimeBefore = File.ReadAllBytes(runtimePath);
