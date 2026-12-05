@@ -5,8 +5,11 @@
 - [ ] **Fix Windows and macOS attachment in both directions.**
   [#40](https://github.com/ferrywlto/ai-env-as-code/issues/40) now recognizes
   recorded paths from either OS in Codex and Copilot blocks and reconstructs
-  initialization history using the source path style. Next, review the parser
-  changes and verify both directions through full attachment, apply, and status.
+  initialization history using the source path style. The
+  [Windows and macOS smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47523610256)
+  passed attachment, apply, status, and personal-skill transfer in both directions
+  using synthetic repositories initialized on each source OS. Next, update the
+  cross-machine guide and verify skill invocation in real Codex and Copilot sessions.
 - [ ] **Fix Windows x64 build and install checks.**
   [#39](https://github.com/ferrywlto/ai-env-as-code/issues/39) has PowerShell 7
   and architecture checks, Native AOT linker guidance, and a Windows smoke
