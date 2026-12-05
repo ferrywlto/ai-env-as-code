@@ -5,7 +5,7 @@ internal static class CopilotInitCommand
     public static int Run(
         string repository,
         string copilotHome,
-        bool forcePathChange,
+        TextReader input,
         TextWriter output)
     {
         ChatGptInitCommand.ValidateRepository(repository);
@@ -31,7 +31,7 @@ internal static class CopilotInitCommand
             if (CommittedTargetValidator.IsEnrolled(repository, commit, platform, AecIdentifiers.Copilot))
             {
                 return AttachEnrolledRepository(
-                    repository, copilotHome, forcePathChange, commit, platform, output);
+                    repository, copilotHome, input, commit, platform, output);
             }
         }
 
@@ -48,14 +48,9 @@ internal static class CopilotInitCommand
 
         byte[] desired;
         string? expectedCommit = null;
+        var changesBinding = false;
         if (canonical is null)
         {
-            if (forcePathChange)
-            {
-                throw new InvalidOperationException(
-                    "--force-path-change requires existing canonical Copilot instructions.");
-            }
-
             // The first provider initialization captures the local file before
             // adding guidance, mirroring Codex's initial AEC block lifecycle.
             desired = CopilotInstructionBlock.Merge(runtime ?? [], repository);
@@ -65,19 +60,13 @@ internal static class CopilotInitCommand
             var binding = CopilotInstructionBlock.ReadRepositoryBinding(canonical)
                 ?? throw new InvalidDataException(
                     "Canonical Copilot instructions do not contain a supported managed AEC block.");
-            if (!AecInstructionBlock.RepositoryPathsEqual(binding, repository))
+            var runtimeBinding = runtime is null ? null : CopilotInstructionBlock.ReadRepositoryBinding(runtime);
+            var existingRepository = runtimeBinding ?? binding;
+            changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
+            var canonicalPathMatches = AecInstructionBlock.RepositoryPathsEqual(binding, repository);
+            desired = canonicalPathMatches ? canonical : CopilotInstructionBlock.RebindRepository(canonical, repository);
+            if (!canonicalPathMatches || changesBinding)
             {
-                desired = CopilotInstructionBlock.RebindRepository(canonical, repository);
-                if (!forcePathChange &&
-                    (runtime is null || !runtime.AsSpan().SequenceEqual(desired)))
-                {
-                    throw new InvalidOperationException(
-                        "Canonical Copilot instructions are bound to a different data repository. " +
-                        $"Recorded repository: {binding}. " +
-                        $"Selected repository: {repository}. " +
-                        "Confirm the local path change, then rerun with --force-path-change.");
-                }
-
                 // A pulled checkout retains the original machine's canonical path.
                 // Bind this machine's runtime only; never commit a path-only change.
                 expectedCommit = GitRepository.ResolveHeadCommit(repository);
@@ -91,10 +80,14 @@ internal static class CopilotInitCommand
                     throw new InvalidOperationException(
                         "Canonical Copilot instructions changed before local path attachment.");
                 }
-            }
-            else
-            {
-                desired = canonical;
+                if (changesBinding)
+                {
+                    if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+                    {
+                        return 1;
+                    }
+                    LocalRepositoryBinding.EnsureUnchanged(repository, expectedCommit, runtimePath, runtime);
+                }
             }
         }
 
@@ -127,14 +120,21 @@ internal static class CopilotInitCommand
         {
             throw new IOException("Repository HEAD changed during Copilot attachment.");
         }
-        output.WriteLine(sourceChanged || runtimeChanged || skillChanged ? "initialized" : "unchanged");
+        if (changesBinding)
+        {
+            LocalRepositoryBinding.WriteChanged(repository, output);
+        }
+        else
+        {
+            output.WriteLine(sourceChanged || runtimeChanged || skillChanged ? "initialized" : "unchanged");
+        }
         return 0;
     }
 
     private static int AttachEnrolledRepository(
         string repository,
         string copilotHome,
-        bool forcePathChange,
+        TextReader input,
         string commit,
         string platform,
         TextWriter output)
@@ -161,15 +161,15 @@ internal static class CopilotInitCommand
                 "Copilot runtime instructions are bound to a different AEC platform.");
         }
 
-        var canonicalPathMatches = AecInstructionBlock.RepositoryPathsEqual(
-            canonicalBinding.Repository, repository);
-        if (!forcePathChange &&
-            ((!canonicalPathMatches && !locallyBound) ||
-             (runtimeBinding is not null && !locallyBound)))
+        var existingRepository = runtimeBinding?.Repository ?? canonicalBinding.Repository;
+        var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
+        if (changesBinding)
         {
-            throw new InvalidOperationException(
-                "Copilot instructions record a different data repository. " +
-                "Confirm the local path change, then rerun `aec copilot init` with --force-path-change.");
+            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            {
+                return 1;
+            }
+            LocalRepositoryBinding.EnsureUnchanged(repository, commit, runtimePath, runtime);
         }
 
         // An already-portable local runtime is owned by status/apply. Only a
@@ -201,7 +201,14 @@ internal static class CopilotInitCommand
             throw new IOException("Copilot runtime verification failed after enrolled init.");
         }
 
-        output.WriteLine(skillChanged || runtimeChanged ? "initialized" : "unchanged");
+        if (changesBinding)
+        {
+            LocalRepositoryBinding.WriteChanged(repository, output);
+        }
+        else
+        {
+            output.WriteLine(skillChanged || runtimeChanged ? "initialized" : "unchanged");
+        }
         return 0;
     }
 

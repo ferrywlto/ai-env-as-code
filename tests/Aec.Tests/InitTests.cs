@@ -285,8 +285,10 @@ public sealed class InitTests
         Assert.Empty(TestGit.Run(layout.Target, "status", "--porcelain").Output);
     }
 
-    [Fact]
-    public void MovedCompletedRepositoryRequiresPathChangeConfirmationWithoutMutation()
+    [Theory]
+    [InlineData("")]
+    [InlineData("no\n")]
+    public void MovedCompletedRepositoryRequiresPathChangeConfirmationWithoutMutation(string answer)
     {
         using var layout = new InitLayout(createRuntimeFiles: false);
         layout.SeedCompletedRepository(withLocalRuntime: false);
@@ -297,13 +299,11 @@ public sealed class InitTests
         var headBefore = TestGit.Run(movedRepository, "rev-parse", "HEAD").Output.Trim();
         var sourceBefore = File.ReadAllBytes(movedSource);
 
-        var result = Run(movedRepository, layout.CodexHome);
+        var result = Run(movedRepository, layout.CodexHome, answer);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Empty(result.Output);
-        Assert.Contains(oldRepository, result.Error, StringComparison.Ordinal);
-        Assert.Contains(movedRepository, result.Error, StringComparison.Ordinal);
-        Assert.Contains("--force-path-change", result.Error, StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(oldRepository, movedRepository), result.Output);
+        Assert.Empty(result.Error);
         Assert.False(File.Exists(layout.Runtime));
         Assert.False(Directory.Exists(Path.Combine(layout.CodexHome, "skills")));
         Assert.Equal(sourceBefore, File.ReadAllBytes(movedSource));
@@ -343,7 +343,9 @@ public sealed class InitTests
         Assert.Equal(0, TestGit.Run(layout.Target, "add", "--", "environment/targets").ExitCode);
         Assert.Equal(0, TestGit.Run(layout.Target, "commit", "--quiet", "--message",
             "Enroll Codex target").ExitCode);
-        var originalRuntime = AecInstructionBlock.MergeForPortableTarget(targetBytes, layout.Target, platform, false);
+        var existingLocalPath = Path.Combine(layout.Root, "existing local checkout");
+        var originalRuntime = AecInstructionBlock.MergeForPortableTarget(
+            targetBytes, existingLocalPath, platform, false);
 
         // A second checkout models pulling the committed data on another
         // machine without copying the first machine's runtime or skill files.
@@ -358,8 +360,8 @@ public sealed class InitTests
         var withoutConfirmation = Run(pulled, secondHome);
 
         Assert.Equal(1, withoutConfirmation.ExitCode);
-        Assert.Contains("--force-path-change", withoutConfirmation.Error,
-            StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(layout.Target, pulled), withoutConfirmation.Output);
+        Assert.Empty(withoutConfirmation.Error);
         Assert.Equal(oldHead, TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim());
         Assert.False(File.Exists(Path.Combine(secondHome, "AGENTS.md")));
         Assert.False(Directory.Exists(absentCopilotHome));
@@ -367,12 +369,14 @@ public sealed class InitTests
         File.WriteAllBytes(Path.Combine(secondHome, "AGENTS.md"), originalRuntime);
         var wrongRuntimeBinding = Run(pulled, secondHome);
         Assert.Equal(1, wrongRuntimeBinding.ExitCode);
-        Assert.Contains("--force-path-change", wrongRuntimeBinding.Error,
-            StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(existingLocalPath, pulled), wrongRuntimeBinding.Output);
+        Assert.Empty(wrongRuntimeBinding.Error);
         File.Delete(Path.Combine(secondHome, "AGENTS.md"));
 
-        var confirmed = Run(pulled, secondHome, forcePathChange: true);
+        var confirmed = Run(pulled, secondHome, "yes\n");
         Assert.Equal(0, confirmed.ExitCode);
+        Assert.Equal(PathChangePrompt(layout.Target, pulled) +
+            $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}", confirmed.Output);
         Assert.Contains("committed value will be added", confirmed.Error,
             StringComparison.Ordinal);
         var appliedConfig = File.ReadAllBytes(Path.Combine(secondHome, "config.toml"));
@@ -446,12 +450,12 @@ public sealed class InitTests
             Environment.SetEnvironmentVariable("COPILOT_HOME", copilotHome);
             var unconfirmed = TestApplication.Run("codex", "init", "--repo", pulled);
             Assert.Equal(1, unconfirmed.ExitCode);
-            Assert.Contains("--force-path-change", unconfirmed.Error,
-                StringComparison.Ordinal);
+            Assert.Equal(PathChangePrompt(layout.Target, pulled), unconfirmed.Output);
+            Assert.Empty(unconfirmed.Error);
             Assert.False(File.Exists(Path.Combine(secondCodexHome, "AGENTS.md")));
 
-            var confirmed = TestApplication.Run("codex", "init", "--repo", pulled,
-                "--force-path-change");
+            var confirmed = TestApplication.Run(new StringReader("yes\n"),
+                "codex", "init", "--repo", pulled);
             Assert.Equal(0, confirmed.ExitCode);
             Assert.Equal(pulled, AecInstructionBlock.ReadRepositoryBinding(
                 File.ReadAllBytes(Path.Combine(secondCodexHome, "AGENTS.md")))!.Repository);
@@ -466,10 +470,9 @@ public sealed class InitTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ImplicitCodexHomeRejectsConflictingCopilotBindingWithOrWithoutForce(
-        bool forcePathChange)
+    [InlineData("")]
+    [InlineData("yes\n")]
+    public void ImplicitCodexHomeRejectsConflictingCopilotBinding(string answer)
     {
         using var layout = new InitLayout(createRuntimeFiles: false);
         var selected = Path.Combine(layout.Root, "selected checkout");
@@ -488,18 +491,15 @@ public sealed class InitTests
         {
             Environment.SetEnvironmentVariable("CODEX_HOME", secondCodexHome);
             Environment.SetEnvironmentVariable("COPILOT_HOME", copilotHome);
-            var arguments = new List<string> { "codex", "init", "--repo", selected };
-            if (forcePathChange)
-            {
-                arguments.Add("--force-path-change");
-            }
-
-            var result = TestApplication.Run([.. arguments]);
+            var result = TestApplication.Run(new StringReader(answer),
+                "codex", "init", "--repo", selected);
 
             Assert.Equal(1, result.ExitCode);
             Assert.Contains(layout.Target, result.Error, StringComparison.Ordinal);
             Assert.Contains(selected, result.Error, StringComparison.Ordinal);
-            Assert.Contains("cannot override", result.Error, StringComparison.Ordinal);
+            Assert.Contains("Resolve both default harnesses to one checkout before initializing.",
+                result.Error, StringComparison.Ordinal);
+            Assert.Empty(result.Output);
             Assert.False(File.Exists(Path.Combine(secondCodexHome, "AGENTS.md")));
             Assert.False(Directory.Exists(Path.Combine(secondCodexHome, "skills")));
             Assert.Empty(Directory.EnumerateFileSystemEntries(selected));
@@ -536,10 +536,11 @@ public sealed class InitTests
             layout.RuntimeConfig,
             "model = \"gpt-test\"\npersonality = \"friendly\"\n");
 
-        var result = Run(movedRepository, layout.CodexHome, forcePathChange: true);
+        var result = Run(movedRepository, layout.CodexHome, "yes\n");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal($"initialized{Environment.NewLine}", result.Output);
+        Assert.Equal(PathChangePrompt(originalRepository, movedRepository) +
+            $"This machine is now bound to the AEC data repository at {movedRepository}.{Environment.NewLine}", result.Output);
         Assert.Empty(result.Error);
         var source = File.ReadAllBytes(movedSource);
         var binding = AecInstructionBlock.ReadRepositoryBinding(source);
@@ -589,7 +590,7 @@ public sealed class InitTests
         var sourceBefore = File.ReadAllBytes(sourcePath);
         var runtimeBefore = File.ReadAllBytes(layout.Runtime);
 
-        var result = Run(movedRepository, layout.CodexHome, forcePathChange: true);
+        var result = Run(movedRepository, layout.CodexHome, "yes\n");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("would exceed 1 MiB", result.Error, StringComparison.Ordinal);
@@ -599,39 +600,6 @@ public sealed class InitTests
         Assert.Equal(runtimeConfig, File.ReadAllText(layout.RuntimeConfig));
         Assert.False(Directory.Exists(Path.Combine(layout.CodexHome, "skills", "aec")));
         Assert.Empty(TestGit.Run(movedRepository, "status", "--porcelain").Output);
-    }
-
-    [Fact]
-    public void ForcePathChangeIsRejectedForFreshInitialization()
-    {
-        using var layout = new InitLayout();
-        var runtimeBefore = File.ReadAllBytes(layout.Runtime);
-
-        var result = Run(layout.Target, layout.CodexHome, forcePathChange: true);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("existing initialized repository", result.Error, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(layout.Target));
-        Assert.Equal(runtimeBefore, File.ReadAllBytes(layout.Runtime));
-        Assert.False(Directory.Exists(Path.Combine(layout.CodexHome, "skills")));
-    }
-
-    [Fact]
-    public void ForcePathChangeIsRejectedForABaselineOnlyPartialInitialization()
-    {
-        using var layout = new InitLayout();
-        var baseline = CreateBaselineOnlyInitialization(layout);
-        var sourceBefore = File.ReadAllBytes(layout.Source);
-        var runtimeBefore = File.ReadAllBytes(layout.Runtime);
-
-        var result = Run(layout.Target, layout.CodexHome, forcePathChange: true);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("partial baseline", result.Error, StringComparison.Ordinal);
-        Assert.Equal(baseline, TestGit.Run(layout.Target, "rev-parse", "HEAD").Output.Trim());
-        Assert.Equal(sourceBefore, File.ReadAllBytes(layout.Source));
-        Assert.Equal(runtimeBefore, File.ReadAllBytes(layout.Runtime));
-        Assert.False(Directory.Exists(Path.Combine(layout.CodexHome, "skills")));
     }
 
     [Fact]
@@ -1435,26 +1403,12 @@ public sealed class InitTests
         Assert.Empty(File.ReadAllBytes(layout.Runtime));
     }
 
-    private static CommandResult Run(
-        string target,
-        string codexHome,
-        bool forcePathChange = false)
-    {
-        var arguments = new List<string>
-        {
-            "codex", "init",
-            "--repo",
-            target,
-            "--home",
-            codexHome
-        };
-        if (forcePathChange)
-        {
-            arguments.Add("--force-path-change");
-        }
+    private static string PathChangePrompt(string existing, string selected) =>
+        $"AEC was bind to {existing}, do you want to use {selected} for this local setup?{Environment.NewLine}";
 
-        return TestApplication.Run([.. arguments]);
-    }
+    private static CommandResult Run(string target, string codexHome, string answer = "") =>
+        TestApplication.Run(new StringReader(answer), "codex", "init",
+            "--repo", target, "--home", codexHome);
 
     private static string CreateBaselineOnlyInitialization(
         InitLayout layout,

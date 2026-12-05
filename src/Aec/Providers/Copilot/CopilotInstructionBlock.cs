@@ -191,7 +191,8 @@ internal static class CopilotInstructionBlock
             throw new InvalidDataException("Copilot instructions contain an unsupported managed AEC block.");
         }
 
-        var repository = NormalizeRepository(repositoryLine[RepositoryPrefix.Length..^RepositorySuffix.Length]);
+        var repository = RecordedRepositoryPath.Normalize(
+            repositoryLine[RepositoryPrefix.Length..^RepositorySuffix.Length]);
         string? platform = null;
         if (version is PortableVersion or StampedPortableVersion)
         {
@@ -255,7 +256,7 @@ internal static class CopilotInstructionBlock
     {
         if (version is PortableVersion or StampedPortableVersion)
         {
-            var target = Path.Combine(repository, "environment", "targets", platform!,
+            var target = RecordedRepositoryPath.Combine(repository, "environment", "targets", platform!,
                 AecIdentifiers.Copilot, "copilot-instructions.md");
             return StrictUtf8.GetBytes(string.Join(newLine,
             [
@@ -281,7 +282,8 @@ internal static class CopilotInstructionBlock
             ]));
         }
 
-        var canonical = Path.Combine(repository, AecApplication.CopilotSourceRelativePath);
+        // Preserve the mixed separators historically emitted for this relative path on Windows.
+        var canonical = RecordedRepositoryPath.Combine(repository, AecApplication.CopilotSourceRelativePath);
         var text = string.Join(newLine,
         [
             BeginMarkerText,

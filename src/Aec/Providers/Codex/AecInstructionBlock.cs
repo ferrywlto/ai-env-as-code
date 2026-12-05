@@ -179,7 +179,7 @@ internal static class AecInstructionBlock
         string normalizedRepository;
         try
         {
-            normalizedRepository = NormalizeRepository(repository);
+            normalizedRepository = RecordedRepositoryPath.Normalize(repository);
         }
         catch (ArgumentException exception)
         {
@@ -289,7 +289,7 @@ internal static class AecInstructionBlock
 
     internal static byte[] MergeForVersion(byte[] content, string repository, int version)
     {
-        var normalizedRepository = NormalizeRepository(repository);
+        var normalizedRepository = RecordedRepositoryPath.Normalize(repository);
         return version switch
         {
             LegacyStandardVersion => Merge(content, LegacyCodexBlockLines(normalizedRepository),
@@ -304,23 +304,13 @@ internal static class AecInstructionBlock
         };
     }
 
-    internal static bool RepositoryPathsEqual(string left, string right)
-    {
-        // macOS may use a case-sensitive APFS volume, so only Windows can safely
-        // treat differently-cased absolute paths as the same binding.
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return string.Equals(
-            NormalizeRepository(left),
-            NormalizeRepository(right),
-            comparison);
-    }
+    internal static bool RepositoryPathsEqual(string left, string right) =>
+        RecordedRepositoryPath.Equal(left, right);
 
     private static string[] CodexBlockLines(string normalizedRepository)
     {
         var repository = normalizedRepository;
-        var canonicalInstructions = Path.Combine(
+        var canonicalInstructions = RecordedRepositoryPath.Combine(
             repository,
             "environment",
             "providers",
@@ -376,7 +366,7 @@ internal static class AecInstructionBlock
         string platform,
         string? targetDigest = null)
     {
-        var target = Path.Combine(repository, "environment", "targets", platform,
+        var target = RecordedRepositoryPath.Combine(repository, "environment", "targets", platform,
             AecIdentifiers.Codex, "AGENTS.md");
         return
         [
@@ -433,15 +423,11 @@ internal static class AecInstructionBlock
 
     private static string[] ChatGptGuidanceLines(string repository)
     {
-        var providerDirectory = Path.Combine(
+        var providerDirectory = RecordedRepositoryPath.Combine(
             repository,
             "environment",
             "providers",
-            AecIdentifiers.ChatGpt);
-        if (!Path.EndsInDirectorySeparator(providerDirectory))
-        {
-            providerDirectory += Path.DirectorySeparatorChar;
-        }
+            AecIdentifiers.ChatGpt) + RecordedRepositoryPath.Separator(repository);
 
         return
         [

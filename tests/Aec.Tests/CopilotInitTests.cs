@@ -33,9 +33,9 @@ public sealed class CopilotInitTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ImplicitCopilotHomeRejectsConflictingCodexBinding(bool forcePathChange)
+    [InlineData("")]
+    [InlineData("yes\n")]
+    public void ImplicitCopilotHomeRejectsConflictingCodexBinding(string answer)
     {
         using var layout = new CopilotLayout(initializeGit: false);
         var pulled = Path.Combine(layout.Root, "selected checkout");
@@ -51,20 +51,13 @@ public sealed class CopilotInitTests
         {
             Environment.SetEnvironmentVariable("CODEX_HOME", layout.CodexHome);
             Environment.SetEnvironmentVariable("COPILOT_HOME", layout.CopilotHome);
-            var arguments = new List<string>
-            {
-                "copilot", "init", "--repo", pulled
-            };
-            if (forcePathChange)
-            {
-                arguments.Add("--force-path-change");
-            }
-
-            var result = TestApplication.Run([.. arguments]);
+            var result = TestApplication.Run(new StringReader(answer),
+                "copilot", "init", "--repo", pulled);
 
             Assert.Equal(1, result.ExitCode);
             Assert.Contains(layout.Repository, result.Error, StringComparison.Ordinal);
             Assert.Contains(pulled, result.Error, StringComparison.Ordinal);
+            Assert.Empty(result.Output);
             Assert.Equal(runtimeBefore, File.ReadAllBytes(layout.RuntimeInstructions));
             Assert.False(File.Exists(Path.Combine(pulled,
                 AecApplication.CopilotSourceRelativePath)));
@@ -154,21 +147,26 @@ public sealed class CopilotInitTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsAProviderPathBoundToAnotherRepository()
+    [Theory]
+    [InlineData("")]
+    [InlineData("no\n")]
+    public void RejectsAProviderPathBoundToAnotherRepositoryWithoutConfirmation(string answer)
     {
-        using var layout = new CopilotLayout(createRuntime: false);
+        using var layout = new CopilotLayout(initializeGit: false, createRuntime: false);
+        layout.SeedCommittedInstructions();
         Directory.CreateDirectory(layout.CopilotHome);
-        var runtimeBefore = layout.SeedCanonicalInstructions();
+        var runtimeBefore = File.ReadAllBytes(layout.CanonicalInstructions);
         File.WriteAllBytes(layout.RuntimeInstructions, runtimeBefore);
         var movedRepository = Path.Combine(layout.Root, "moved-repository");
         Directory.Move(layout.Repository, movedRepository);
         var movedCanonical = Path.Combine(movedRepository, AecApplication.CopilotSourceRelativePath);
 
-        var result = Run(movedRepository, layout.CopilotHome);
+        var result = Run(movedRepository, layout.CopilotHome, answer);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("different data repository", result.Error, StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(layout.Repository, movedRepository), result.Output);
+        Assert.Empty(result.Error);
+        Assert.False(File.Exists(layout.Skill));
         Assert.Equal(runtimeBefore, File.ReadAllBytes(layout.RuntimeInstructions));
         Assert.Equal(runtimeBefore, File.ReadAllBytes(movedCanonical));
     }
@@ -189,13 +187,15 @@ public sealed class CopilotInitTests
 
         var withoutConfirmation = Run(pulled, secondHome);
         Assert.Equal(1, withoutConfirmation.ExitCode);
-        Assert.Contains("--force-path-change", withoutConfirmation.Error,
-            StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(layout.Repository, pulled), withoutConfirmation.Output);
+        Assert.Empty(withoutConfirmation.Error);
         Assert.False(File.Exists(Path.Combine(secondHome, "copilot-instructions.md")));
         Assert.Equal(canonicalBefore, File.ReadAllBytes(canonicalPath));
 
-        var confirmed = Run(pulled, secondHome, forcePathChange: true);
+        var confirmed = Run(pulled, secondHome, "yes\n");
         Assert.Equal(0, confirmed.ExitCode);
+        Assert.Equal(PathChangePrompt(layout.Repository, pulled) +
+            $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}", confirmed.Output);
         var runtimePath = Path.Combine(secondHome, "copilot-instructions.md");
         var runtime = File.ReadAllBytes(runtimePath);
         Assert.Equal(pulled, CopilotInstructionBlock.ReadRepositoryBinding(runtime));
@@ -204,19 +204,6 @@ public sealed class CopilotInitTests
         Assert.Equal(headBefore, TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim());
         Assert.Equal(string.Empty, TestGit.Run(pulled, "status", "--porcelain").Output);
         Assert.Equal($"unchanged{Environment.NewLine}", Run(pulled, secondHome).Output);
-    }
-
-    [Fact]
-    public void ForcePathChangeRequiresExistingCopilotCanonicalFile()
-    {
-        using var layout = new CopilotLayout();
-
-        var result = Run(layout.Repository, layout.CopilotHome, forcePathChange: true);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("requires existing canonical Copilot instructions", result.Error,
-            StringComparison.Ordinal);
-        Assert.False(File.Exists(layout.CanonicalInstructions));
     }
 
     [Fact]
@@ -231,7 +218,7 @@ public sealed class CopilotInitTests
         File.AppendAllText(Path.Combine(pulled, AecApplication.CopilotSourceRelativePath),
             "Local uncommitted edit.\n");
 
-        var result = Run(pulled, secondHome, forcePathChange: true);
+        var result = Run(pulled, secondHome, "yes\n");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("unstaged changes", result.Error, StringComparison.Ordinal);
@@ -245,7 +232,9 @@ public sealed class CopilotInitTests
         using var layout = new CopilotLayout(initializeGit: false, createRuntime: false);
         var platform = RenderCommand.CurrentPlatform();
         var target = layout.SeedEnrolledTarget(platform);
-        var originalRuntime = CopilotInstructionBlock.MergeForPortableTarget(target, layout.Repository, platform);
+        var existingLocalPath = Path.Combine(layout.Root, "existing local checkout");
+        var originalRuntime = CopilotInstructionBlock.MergeForPortableTarget(
+            target, existingLocalPath, platform);
 
         var pulled = layout.Clone("portable-clone");
         var secondHome = Path.Combine(layout.Root, "second-copilot-home");
@@ -257,18 +246,21 @@ public sealed class CopilotInitTests
 
         var unconfirmed = Run(pulled, secondHome);
         Assert.Equal(1, unconfirmed.ExitCode);
-        Assert.Contains("--force-path-change", unconfirmed.Error, StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(layout.Repository, pulled), unconfirmed.Output);
+        Assert.Empty(unconfirmed.Error);
         Assert.False(File.Exists(Path.Combine(secondHome, "copilot-instructions.md")));
 
         File.WriteAllBytes(Path.Combine(secondHome, "copilot-instructions.md"), originalRuntime);
         var wrongRuntimeBinding = Run(pulled, secondHome);
         Assert.Equal(1, wrongRuntimeBinding.ExitCode);
-        Assert.Contains("--force-path-change", wrongRuntimeBinding.Error,
-            StringComparison.Ordinal);
+        Assert.Equal(PathChangePrompt(existingLocalPath, pulled), wrongRuntimeBinding.Output);
+        Assert.Empty(wrongRuntimeBinding.Error);
         File.Delete(Path.Combine(secondHome, "copilot-instructions.md"));
 
-        var confirmed = Run(pulled, secondHome, forcePathChange: true);
+        var confirmed = Run(pulled, secondHome, "yes\n");
         Assert.Equal(0, confirmed.ExitCode);
+        Assert.Equal(PathChangePrompt(layout.Repository, pulled) +
+            $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}", confirmed.Output);
         var runtimePath = Path.Combine(secondHome, "copilot-instructions.md");
         var runtime = File.ReadAllBytes(runtimePath);
         var binding = CopilotInstructionBlock.ReadManagedBinding(runtime)!;
@@ -319,7 +311,7 @@ public sealed class CopilotInitTests
         File.AppendAllText(Path.Combine(pulled, AecApplication.CopilotSourceRelativePath),
             "Uncommitted canonical edit.\n");
 
-        var result = Run(pulled, secondHome, forcePathChange: true);
+        var result = Run(pulled, secondHome, "yes\n");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("unstaged changes", result.Error, StringComparison.Ordinal);
@@ -327,22 +319,12 @@ public sealed class CopilotInitTests
         Assert.False(File.Exists(Path.Combine(secondHome, "skills", "aec", "SKILL.md")));
     }
 
-    private static CommandResult Run(
-        string repository,
-        string copilotHome,
-        bool forcePathChange = false)
-    {
-        var arguments = new List<string>
-        {
-            "copilot", "init", "--repo", repository, "--home", copilotHome
-        };
-        if (forcePathChange)
-        {
-            arguments.Add("--force-path-change");
-        }
+    private static string PathChangePrompt(string existing, string selected) =>
+        $"AEC was bind to {existing}, do you want to use {selected} for this local setup?{Environment.NewLine}";
 
-        return TestApplication.Run([.. arguments]);
-    }
+    private static CommandResult Run(string repository, string copilotHome, string answer = "") =>
+        TestApplication.Run(new StringReader(answer), "copilot", "init",
+            "--repo", repository, "--home", copilotHome);
 
     private sealed class CopilotLayout : IDisposable
     {

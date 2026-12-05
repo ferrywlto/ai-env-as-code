@@ -5,7 +5,7 @@ public sealed class SharedEnrollmentDecisionTests
 {
     [Theory]
     [InlineData("chatgpt", "--enroll-shared", null, "Unknown argument: --enroll-shared")]
-    [InlineData("codex", "--force-path-change", "--enroll-shared", "cannot be combined")]
+    [InlineData("codex", "--force-path-change", "--enroll-shared", "Unknown argument: --force-path-change")]
     [InlineData("codex", "--enroll-shared", "--enroll-shared", "only once")]
     public void RejectsUnsupportedEnrollmentArguments(string provider, string first, string? second, string message)
     {

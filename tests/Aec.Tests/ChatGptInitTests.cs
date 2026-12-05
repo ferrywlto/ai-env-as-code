@@ -390,8 +390,8 @@ public sealed class ChatGptInitTests
               aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
-              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
-              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
+              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
+              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
               aec chatgpt init --repo ABSOLUTE_PATH
               aec codex (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec copilot (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
@@ -409,7 +409,8 @@ public sealed class ChatGptInitTests
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Review and commit authored sources before --enroll-shared; it does not deploy.
+            Commit shared instructions, the provider overlay, and any existing policy before --enroll-shared.
+            First enrollment can prepare an empty platform policy. Review and commit it with the target before applying.
             """;
 
         Assert.Equal(0, result.ExitCode);

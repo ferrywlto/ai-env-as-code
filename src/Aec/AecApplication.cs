@@ -43,7 +43,7 @@ public static class AecApplication
                 "render" => RenderCommand.Run(
                     RequireAbsolutePath(ParseRenderRepository(args), "--repo"), output),
                 AecIdentifiers.Codex or AecIdentifiers.Copilot or AecIdentifiers.ChatGpt =>
-                    RunProvider(args, output, error),
+                    RunProvider(args, input, output, error),
                 "init" or "status" or "backup" or "uninstall" or "skill" =>
                     throw LegacyCommandError(args),
                 _ => throw new ArgumentException($"Unknown command: {args[0]}")
@@ -96,7 +96,7 @@ public static class AecApplication
         return 1;
     }
 
-    private static int RunProvider(string[] args, TextWriter output, TextWriter warning)
+    private static int RunProvider(string[] args, TextReader input, TextWriter output, TextWriter warning)
     {
         var provider = args[0];
         if (args.Length < 2)
@@ -118,7 +118,7 @@ public static class AecApplication
 
         return command switch
         {
-            "init" => RunInit(ParseProviderRepositoryArguments(args), output, warning),
+            "init" => RunInit(ParseProviderRepositoryArguments(args), input, output, warning),
             "status" => RunStatus(ParseProviderRepositoryArguments(args), output),
             "backup" => RunBackup(ParseProviderRepositoryArguments(args), output, warning),
             "apply" => RunApply(ParseProviderRepositoryArguments(args), output, warning),
@@ -173,17 +173,9 @@ public static class AecApplication
             replacement += " --home PATH";
         }
 
-        if (command == "init")
+        if (command == "init" && args.Contains("--enroll-shared"))
         {
-            if (args.Contains("--enroll-shared"))
-            {
-                replacement += " --enroll-shared";
-            }
-
-            if (args.Contains("--force-path-change"))
-            {
-                replacement += " --force-path-change";
-            }
+            replacement += " --enroll-shared";
         }
 
         return replacement;
@@ -307,6 +299,7 @@ public static class AecApplication
 
     private static int RunInit(
         ProviderRepositoryOptions options,
+        TextReader input,
         TextWriter output,
         TextWriter warning)
     {
@@ -330,7 +323,7 @@ public static class AecApplication
             }
 
             return CopilotInitCommand.Run(
-                repository, copilotHome, options.ForcePathChange, output);
+                repository, copilotHome, input, output);
         }
 
         var codexHome = ResolveCodexHome(options.Home);
@@ -342,7 +335,7 @@ public static class AecApplication
         return InitCommand.Run(
             repository,
             codexHome,
-            options.ForcePathChange,
+            input,
             output,
             warning);
     }
@@ -382,8 +375,7 @@ public static class AecApplication
                 $"Default {otherProvider} runtime is bound to a different AEC data repository. " +
                 $"Recorded repository: {recordedRepository}. " +
                 $"Selected repository: {repository}. " +
-                "Resolve both default harnesses to one checkout before initializing; " +
-                "--force-path-change cannot override this conflict.");
+                "Resolve both default harnesses to one checkout before initializing.");
         }
     }
 
@@ -506,7 +498,6 @@ public static class AecApplication
         var local = provider != AecIdentifiers.ChatGpt;
         string? repository = null;
         string? home = null;
-        var forcePathChange = false;
         var enrollShared = false;
 
         for (var index = 2; index < args.Length; index++)
@@ -530,13 +521,10 @@ public static class AecApplication
 
                     home = ReadRequiredOptionValue(args, ref index, argument);
                     break;
-                case "--force-path-change" when local && command == "init" && !forcePathChange:
-                    forcePathChange = true;
-                    break;
                 case "--enroll-shared" when local && command == "init" && !enrollShared:
                     enrollShared = true;
                     break;
-                case "--force-path-change" or "--enroll-shared" when local && command == "init":
+                case "--enroll-shared" when local && command == "init":
                     throw new ArgumentException($"{argument} may be specified only once.");
                 default:
                     throw new ArgumentException($"Unknown argument: {argument}");
@@ -549,12 +537,7 @@ public static class AecApplication
                 $"{command} requires --repo with the source-of-truth data repository.");
         }
 
-        if (enrollShared && forcePathChange)
-        {
-            throw new ArgumentException("--enroll-shared cannot be combined with --force-path-change.");
-        }
-
-        return new ProviderRepositoryOptions(repository, home, provider, forcePathChange, enrollShared);
+        return new ProviderRepositoryOptions(repository, home, provider, enrollShared);
     }
 
     private static string? ParseSkillHomeArgument(string[] args)
@@ -819,8 +802,8 @@ public static class AecApplication
               aec render --repo ABSOLUTE_PATH
               aec apply --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
-              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
-              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
+              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
+              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
               aec chatgpt init --repo ABSOLUTE_PATH
               aec codex (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec copilot (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
@@ -838,7 +821,8 @@ public static class AecApplication
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Review and commit authored sources before --enroll-shared; it does not deploy.
+            Commit shared instructions, the provider overlay, and any existing policy before --enroll-shared.
+            First enrollment can prepare an empty platform policy. Review and commit it with the target before applying.
             """;
 
         output.WriteLine(usage.ReplaceLineEndings(output.NewLine));
@@ -862,6 +846,5 @@ public static class AecApplication
         string Repository,
         string? Home,
         string Provider,
-        bool ForcePathChange,
         bool EnrollShared);
 }
