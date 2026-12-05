@@ -57,6 +57,15 @@ try {
     $repo = Join-Path $fixtureRoot 'destination data'
     Invoke-FixtureGit @('clone', '--quiet', '--config', 'core.autocrlf=false', $FixtureBundle, $repo)
     $sourceCommit = Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')
+    $policyRelative = "environment/platforms/$platform/policy.md"
+    $policyPath = Join-Path $repo $policyRelative
+    $expectEmptyPolicy = $platform -ceq 'windows-x64'
+    if ($expectEmptyPolicy -and (Test-Path -LiteralPath $policyPath)) {
+        throw 'First-time Windows fixture already contains a platform policy.'
+    }
+    if (-not $expectEmptyPolicy -and -not (Test-Path -LiteralPath $policyPath -PathType Leaf)) {
+        throw 'The macOS destination fixture must include its authored platform policy.'
+    }
     $originalFiles = @{}
     foreach ($relativePath in @(Invoke-FixtureGit @('-C', $repo, 'ls-tree', '-r', '--name-only', 'HEAD'))) {
         $originalFiles[$relativePath] = (Get-FileHash -LiteralPath (Join-Path $repo $relativePath)).Hash
@@ -104,33 +113,66 @@ try {
         throw 'Provider attachment changed the source commit or checkout.'
     }
 
-    # The initial bundle contains authored policy for both OSes. Enrollment is
-    # deliberately executed on the destination to generate its local targets.
-    $targetPaths = @()
+    $runtimeBeforeEnrollment = @{}
+    foreach ($provider in $providers) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $provider.Home -Recurse -File -Force)) {
+            $runtimeBeforeEnrollment[$file.FullName] = (Get-FileHash -LiteralPath $file.FullName).Hash
+        }
+    }
+
+    $enrollmentPaths = @()
     $destinationCommit = $sourceCommit
     foreach ($provider in $providers) {
         $name = $provider.Name
         $targetRelative = "environment/targets/$platform/$name/$($provider.File)"
+        $createsPolicy = $expectEmptyPolicy -and $name -ceq 'codex'
         $enrollment = Invoke-FixtureAec @($name, 'init', '--repo', $repo, '--enroll-shared')
-        if ($enrollment.Trim() -cne "enrolled $targetRelative") {
+        $enrollmentLines = $enrollment -split '\r?\n'
+        if ($enrollmentLines -cnotcontains "enrolled $targetRelative" -or
+            ($enrollmentLines -ccontains "created $policyRelative") -ne $createsPolicy) {
             throw "Unexpected $name enrollment result. $enrollment"
         }
-        if ((Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')) -cne $destinationCommit) {
-            throw "$name target enrollment committed automatically."
+        if ((Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')) -cne $destinationCommit -or
+            @(Invoke-FixtureGit @('-C', $repo, 'diff', '--cached', '--name-only')).Count -ne 0) {
+            throw "$name enrollment changed Git HEAD or the index."
+        }
+        if ($expectEmptyPolicy -and [IO.File]::ReadAllBytes($policyPath).Length -ne 0) {
+            throw 'The generated Windows platform policy must be an empty file.'
         }
 
-        # Enrollment requires a clean checkout before generating the next target.
-        Invoke-FixtureGit @('-C', $repo, 'add', '--', $targetRelative)
+        $runtimeFiles = @(foreach ($runtimeProvider in $providers) {
+            Get-ChildItem -LiteralPath $runtimeProvider.Home -Recurse -File -Force
+        })
+        if ($runtimeFiles.Count -ne $runtimeBeforeEnrollment.Count -or
+            @($runtimeFiles | Where-Object {
+                (Get-FileHash -LiteralPath $_.FullName).Hash -cne $runtimeBeforeEnrollment[$_.FullName]
+            }).Count -ne 0) {
+            throw "$name enrollment changed runtime files before review."
+        }
+
+        # Review the generated files, then commit only those paths before the next enrollment.
+        $generatedPaths = @($targetRelative)
+        if ($createsPolicy) {
+            $generatedPaths += $policyRelative
+        }
+        Invoke-FixtureGit (@('-C', $repo, 'add', '--') + $generatedPaths)
         Invoke-FixtureGit @('-C', $repo, '-c', 'user.name=AEC Fixture', '-c',
             'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m',
             "Enroll destination $name target for $platform")
-        $targetPaths += $targetRelative
+        $enrollmentPaths += $generatedPaths
         $destinationCommit = Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')
+
+        $committedTarget = (Invoke-FixtureGit @('-C', $repo, 'show', "${destinationCommit}:$targetRelative")) -join "`n"
+        if ($expectEmptyPolicy -and
+            (-not $committedTarget.Contains("<!-- AEC:SOURCE:PLATFORM:BEGIN -->`n`n<!-- AEC:SOURCE:PLATFORM:END -->") -or
+             $committedTarget.Contains("Attachment policy for $SourcePlatform."))) {
+            throw "The committed $name target does not contain an empty Windows platform section."
+        }
     }
     $changedPaths = @(Invoke-FixtureGit @('-C', $repo, 'diff', '--name-only', $sourceCommit, $destinationCommit))
-    if ($changedPaths.Count -ne $targetPaths.Count -or
-        @(Compare-Object -ReferenceObject $targetPaths -DifferenceObject $changedPaths -CaseSensitive).Count -ne 0) {
-        throw "Destination target commit changed unexpected files: $changedPaths"
+    if ($changedPaths.Count -ne $enrollmentPaths.Count -or
+        @(Compare-Object -ReferenceObject $enrollmentPaths -DifferenceObject $changedPaths -CaseSensitive).Count -ne 0) {
+        throw "Destination enrollment changed unexpected files: $changedPaths"
     }
 
     $applied = Invoke-FixtureAec @('apply', '--repo', $repo)
@@ -146,8 +188,13 @@ try {
         }
         $runtime = [IO.File]::ReadAllText((Join-Path $provider.Home $provider.File))
         $binding = [regex]::Match($runtime, $bindingPattern).Groups['repository'].Value
+        $expectedPlatformSection = if ($expectEmptyPolicy) {
+            "<!-- AEC:SOURCE:PLATFORM:BEGIN -->`n`n<!-- AEC:SOURCE:PLATFORM:END -->"
+        } else {
+            "Attachment policy for $platform."
+        }
         if ($binding -cne $repo -or
-            -not $runtime.Contains("Attachment policy for $platform.") -or
+            -not $runtime.Contains($expectedPlatformSection) -or
             $runtime.Contains("Attachment policy for $SourcePlatform.") -or
             -not $runtime.Contains('Shared attachment instructions.') -or
             -not $runtime.Contains($provider.Overlay)) {

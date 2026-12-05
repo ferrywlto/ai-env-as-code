@@ -1,6 +1,10 @@
 name: Windows and macOS attachment
 
-"on": workflow_dispatch
+"on":
+  workflow_dispatch:
+  # Run this branch before the manual workflow is available on main.
+  push:
+    branches: [40_fix_windows_macos_attachment]
 
 permissions: {}
 

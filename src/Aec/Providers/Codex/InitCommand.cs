@@ -435,16 +435,16 @@ internal static class InitCommand
 
     internal static string ValidateCompletedRepositoryForEnrollment(
         string repository,
-        string targetRelativePath)
+        params string[] allowedEnrollmentPaths)
     {
         // Enrollment already checked this machine's runtime binding. The
         // committed canonical block may retain another machine's checkout path.
-        return LoadCompletedRepository(repository, targetRelativePath).Commit;
+        return LoadCompletedRepository(repository, allowedEnrollmentPaths).Commit;
     }
 
     private static CompletedSnapshot LoadCompletedRepository(
         string repository,
-        string? allowedEnrollmentTarget = null,
+        string[]? allowedEnrollmentPaths = null,
         InitializationHistory? history = null)
     {
         AecApplication.EnsureRealDirectory(repository, "Repository");
@@ -454,18 +454,17 @@ internal static class InitCommand
         EnsureContainedGitMetadata(repository, gitDirectory);
         BackupCommand.ValidateRepository(repository);
         EnsureMainBranch(repository);
-        if (allowedEnrollmentTarget is null)
+        if (allowedEnrollmentPaths is null)
         {
             BackupCommand.EnsureNoChangesOutsideManagedSources(repository);
         }
         else
         {
-            // A first enrollment leaves exactly one target uncommitted for review.
-            // A repeat invocation may inspect that same target, but nothing else.
+            // Enrollment can leave a target and an empty policy uncommitted for review.
             var status = GitRepository.ReadWorktreeStatus(
                 repository,
-                "Git could not inspect enrollment changes", ignoreReplacementObjects: false, ".",
-                $":(top,exclude,literal){allowedEnrollmentTarget}");
+                "Git could not inspect enrollment changes", ignoreReplacementObjects: false,
+                [".", .. allowedEnrollmentPaths.Select(path => $":(top,exclude,literal){path}")]);
             if (status.Output.Length != 0)
             {
                 throw new InvalidOperationException(

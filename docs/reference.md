@@ -127,10 +127,10 @@ apply locally before a separately approved external push. The provider's
 
 ```mermaid
 flowchart LR
-    Legacy[Complete ordinary init] --> Sources[Review and commit three authored sources]
+    Legacy[Complete ordinary init] --> Sources[Commit shared instructions and the provider overlay]
     Sources --> Enroll["Provider init --enroll-shared"]
-    Enroll --> Target[One portable target for this platform and provider]
-    Target --> Review[Review and separately commit target]
+    Enroll --> Target[One portable target and an empty policy if needed]
+    Target --> Review[Review and commit generated files]
 ```
 
 The three sources are `environment/shared/instructions.md` for rules across
@@ -139,8 +139,8 @@ rules, and `environment/providers/<provider>/overlay.md` for one harness's
 mechanics. AEC does not classify existing instructions automatically. An empty
 overlay is valid when reviewed and committed for an enrolled provider.
 
-After the ordinary Codex or Copilot provider initialization is complete and
-the three sources exactly match committed Git files, opt in with one of:
+After ordinary Codex or Copilot initialization, commit the shared instructions,
+the provider overlay, and any existing platform policy. Then run one of these commands.
 
 ```text
 aec codex init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
@@ -149,12 +149,15 @@ aec copilot init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
 
 The selected provider home and its managed runtime instruction file must exist
 outside the data repository and be bound to it. Enrollment validates the
-completed AEC repository and committed provider baseline, then
-creates only the selected target under
-`environment/targets/<platform>/<provider>/`. It never changes runtime,
-stages, commits, or pushes. A repeat with the same target reports `unchanged`;
-a different existing target is not overwritten. `--force-path-change` and
-the `chatgpt` command group cannot be used with `--enroll-shared`.
+completed AEC repository and committed provider baseline, then creates the
+selected target under `environment/targets/<platform>/<provider>/`. If the
+current platform has never had a committed policy, enrollment can also prepare
+an empty `environment/platforms/<platform>/policy.md`. Review and commit the
+generated policy and target before applying. Enrollment performs no runtime,
+staging, commit, or push operations. A repeat with the same target reports
+`unchanged`. Enrollment preserves existing targets with different content
+and reports missing previously committed policies. Use ordinary provider
+`init` for `--force-path-change`. Shared enrollment supports Codex and Copilot.
 For a pulled checkout at a different path, first confirm ordinary provider
 `init` so this machine's runtime binds to `--repo`. Enrollment can then proceed
 even if the clean committed legacy provider block still names the original

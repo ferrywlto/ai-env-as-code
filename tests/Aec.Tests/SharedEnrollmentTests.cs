@@ -134,7 +134,92 @@ public sealed class SharedEnrollmentTests
         Assert.Contains("Shared means every enrolled harness", result.Error, StringComparison.Ordinal);
         Assert.Contains("AEC will not split existing instructions automatically", result.Error,
             StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.PlatformSource));
         Assert.False(Directory.Exists(Path.GetDirectoryName(layout.TargetPath("codex"))));
+    }
+
+    [Theory]
+    [InlineData("codex", false)]
+    [InlineData("copilot", false)]
+    [InlineData("codex", true)]
+    public void FirstEnrollmentPreparesAnEmptyPolicyAndTarget(string provider, bool retryWithPolicyDraft)
+    {
+        using var layout = new EnrollmentLayout();
+        if (provider == "copilot")
+        {
+            layout.InitializeCopilot();
+        }
+        layout.CommitAuthoredSources(provider, includePlatformPolicy: false);
+        if (retryWithPolicyDraft)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(layout.PlatformSource)!);
+            File.WriteAllBytes(layout.PlatformSource, []);
+        }
+        var head = layout.Head();
+        var runtimePath = provider == "codex" ? layout.CodexRuntime : layout.CopilotRuntime;
+        var runtime = File.ReadAllBytes(runtimePath);
+
+        var result = layout.Enroll(provider);
+        var repeated = layout.Enroll(provider);
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        if (!retryWithPolicyDraft)
+        {
+            Assert.Contains($"created {layout.PlatformRelativePath}", result.Output, StringComparison.Ordinal);
+        }
+        Assert.Contains($"enrolled {layout.TargetRelativePath(provider)}", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Review and commit the platform policy and target", result.Output, StringComparison.Ordinal);
+        Assert.Empty(File.ReadAllBytes(layout.PlatformSource));
+        var sections = InstructionSections.Parse(File.ReadAllText(layout.TargetPath(provider)), true, true);
+        Assert.Equal("Shared approval.\n", sections.Shared);
+        Assert.NotNull(sections.Platform);
+        Assert.Empty(sections.Platform);
+        Assert.Equal(0, repeated.ExitCode);
+        Assert.Equal($"unchanged{Environment.NewLine}", repeated.Output);
+        Assert.Equal(head, layout.Head());
+        Assert.Equal(runtime, File.ReadAllBytes(runtimePath));
+        Assert.Empty(TestGit.Run(layout.Repository, "diff", "--cached", "--name-only").Output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnrollmentDoesNotRecreatePreviouslyCommittedPolicy(bool commitDeletion)
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("codex");
+        File.Delete(layout.PlatformSource);
+        if (commitDeletion)
+        {
+            GitProcess.RunRequired(layout.Repository, "Could not stage policy deletion",
+                "add", "--update", "--", layout.PlatformRelativePath);
+            GitProcess.RunRequired(layout.Repository, "Could not commit policy deletion",
+                "commit", "-m", "Remove platform policy");
+        }
+
+        var result = layout.Enroll("codex");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("policy.md", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.PlatformSource));
+        Assert.False(File.Exists(layout.TargetPath("codex")));
+    }
+
+    [Fact]
+    public void EnrollmentRequiresAStagedEmptyPolicyToBeCommitted()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("codex", includePlatformPolicy: false);
+        Directory.CreateDirectory(Path.GetDirectoryName(layout.PlatformSource)!);
+        File.WriteAllBytes(layout.PlatformSource, []);
+        GitProcess.RunRequired(layout.Repository, "Could not stage empty policy",
+            "add", "--", layout.PlatformRelativePath);
+
+        var result = layout.Enroll("codex");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Commit the staged platform policy", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.TargetPath("codex")));
     }
 
     [Fact]
@@ -232,6 +317,8 @@ public sealed class SharedEnrollmentTests
         public string CodexRuntime { get; }
         public string CopilotRuntime { get; }
         public string SharedSource { get; }
+        public string PlatformRelativePath => $"environment/platforms/{platform}/policy.md";
+        public string PlatformSource => Path.Combine(Repository, PlatformRelativePath);
 
         public void WriteCodexRuntime(string repository) =>
             File.WriteAllBytes(CodexRuntime, AecInstructionBlock.Merge("Personal Codex instructions.\n"u8.ToArray(), repository));
@@ -248,17 +335,18 @@ public sealed class SharedEnrollmentTests
             GitProcess.RunRequired(Repository, "Could not commit Copilot baseline", "commit", "--quiet", "-m", "Fixture legacy Copilot enrollment");
         }
 
-        public void CommitAuthoredSources(string provider)
+        public void CommitAuthoredSources(string provider, bool includePlatformPolicy = true)
         {
-            var platformSource = Path.Combine(Repository, "environment", "platforms", platform,
-                "policy.md");
             var overlaySource = Path.Combine(Repository, "environment", "providers", provider,
                 "overlay.md");
             Directory.CreateDirectory(Path.GetDirectoryName(SharedSource)!);
-            Directory.CreateDirectory(Path.GetDirectoryName(platformSource)!);
+            if (includePlatformPolicy)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PlatformSource)!);
+                File.WriteAllText(PlatformSource, "Local paths.\n");
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(overlaySource)!);
             File.WriteAllText(SharedSource, "Shared approval.\n");
-            File.WriteAllText(platformSource, "Local paths.\n");
             File.WriteAllText(overlaySource, provider == "codex"
                 ? "Codex mechanics.\n" : "Copilot mechanics.\n");
             GitProcess.RunRequired(Repository, "Could not stage authored sources", "add", "--", "environment");

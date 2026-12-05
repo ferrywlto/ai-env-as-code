@@ -838,7 +838,8 @@ public static class AecApplication
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Review and commit authored sources before --enroll-shared; it does not deploy.
+            Commit shared instructions, the provider overlay, and any existing policy before --enroll-shared.
+            First enrollment can prepare an empty platform policy. Review and commit it with the target before applying.
             """;
 
         output.WriteLine(usage.ReplaceLineEndings(output.NewLine));

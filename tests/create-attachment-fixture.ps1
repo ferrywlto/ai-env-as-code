@@ -66,8 +66,11 @@ try {
     Invoke-FixtureGit commit -m 'Record source provider baselines'
 
     Write-FixtureFile (Join-Path $repository 'environment/shared/instructions.md') "Shared attachment instructions.`n"
-    foreach ($platform in @('windows-x64', 'macos-arm64')) {
-        Write-FixtureFile (Join-Path $repository "environment/platforms/$platform/policy.md") "Attachment policy for $platform.`n"
+    # A macOS-origin repository has never enrolled Windows. The Windows
+    # destination must create its empty policy itself.
+    Write-FixtureFile (Join-Path $repository 'environment/platforms/macos-arm64/policy.md') "Attachment policy for macos-arm64.`n"
+    if ($sourcePlatform -ceq 'windows-x64') {
+        Write-FixtureFile (Join-Path $repository 'environment/platforms/windows-x64/policy.md') "Attachment policy for windows-x64.`n"
     }
     Write-FixtureFile (Join-Path $repository 'environment/providers/codex/overlay.md') "Codex attachment overlay.`n"
     Write-FixtureFile (Join-Path $repository 'environment/providers/copilot/overlay.md') "Copilot attachment overlay.`n"

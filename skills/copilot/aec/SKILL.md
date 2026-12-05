@@ -68,15 +68,17 @@ Propose the source of each rule for review: shared across enrolled harnesses,
 platform-specific paths/OS policy, or Copilot-only overlay. Never infer a
 split from existing `copilot-instructions.md`.
 
-After all three authored sources are reviewed and committed, enroll Copilot
-on the current platform only with authorization:
+After reviewing and committing the shared instructions, Copilot overlay, and any
+existing platform policy, enroll Copilot on the current platform with authorization:
 
 ```text
 aec copilot init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
 ```
 
-Enrollment creates only the portable target: no runtime write, commit, or
-push. Review it before a separate commit. For later approved source changes,
+Enrollment prepares the portable target and can create an empty policy on a
+platform with no committed policy history. It performs no runtime write,
+staging, commit, or push. Review the generated files before a separate commit.
+For later approved source changes,
 show affected targets, run `aec render --repo ABSOLUTE_PATH`, then review and
 separately approve the source/target commit. `render` does not touch runtime
 or Git history. Ordinary `status`/`backup`/`apply` require the enrolled,
