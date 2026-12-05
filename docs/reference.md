@@ -203,11 +203,13 @@ Git may use any host; AEC does not perform the transport. On another machine:
    already-converted bytes. Install/select
    the selected local harness home separately; a pulled target does not create
    or activate it.
-2. Run `aec codex init --repo ABSOLUTE_PATH` for Codex or
-   `aec copilot init --repo ABSOLUTE_PATH` for Copilot. If the recorded checkout path differs,
-   enter `yes` at the confirmation prompt in the same command. This changes local
-   runtime instructions and config as needed. Committed canonical files and
-   Git HEAD stay unchanged. A conflicting other implicit harness still stops.
+2. Run `aec init --repo ABSOLUTE_PATH`. It detects the default Codex and Copilot
+   homes and uses their committed current-platform targets. If a target is
+   missing, it offers enrollment. If the recorded checkout path differs, enter
+   `yes` at the confirmation prompt. Attachment updates local runtime files
+   while preserving committed canonical files and Git HEAD. A conflicting
+   implicit harness binding still stops setup. When enrollment pauses for review,
+   review and commit the listed files, then rerun init.
 3. Run `aec apply --repo ABSOLUTE_PATH` to deploy to enrolled local providers.
    For custom homes, set `CODEX_HOME` or `COPILOT_HOME` before running it.
    Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
@@ -587,6 +589,20 @@ There is no separate backup directory or backup manifest. Git commit history is 
 source of truth. `backup` does not push or write runtime state; `apply` remains the
 separate repository-to-runtime command.
 
+## Guided init for an existing repository
+
+Run `aec init --repo ABSOLUTE_PATH` for ordinary machine setup. It checks the
+homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` and
+`~/.copilot`. It attaches installed harnesses with committed current-platform
+targets, then asks which remaining harnesses to enroll. When a baseline,
+authored source, or target needs review, the command lists the paths and pauses.
+Review and commit those files, then rerun init to continue. An enrolled target
+must be committed before it is applied.
+
+Provider-specific init remains available for targeted setup. ChatGPT uses a
+separate manual scaffold. Creating a repository from an empty directory still
+starts with Codex init.
+
 ## init
 
 ```text
@@ -934,7 +950,7 @@ AEC block names this machine's checkout; the historical canonical file and Git
 repeat init, so use `aec copilot status` and `aec copilot apply` for later drift. Dirty or stale
 targets and wrong-platform runtime blocks stop before replacement.
 A customized `skills/aec/SKILL.md` stops before instruction files are changed.
-With an implicit home, a conflicting Codex checkout stops even with the flag.
+With an implicit home, a conflicting Codex checkout stops setup.
 
 The command does not manage `config.json`, which is Copilot application state rather
 than the user-authored instruction contract. It does not stage, commit, push, or

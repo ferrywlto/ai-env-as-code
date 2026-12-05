@@ -140,7 +140,12 @@ remain intact.
 
 ## Initialize or attach
 
-Ordinary Codex initialization:
+For an existing initialized repository, use `aec init --repo ABSOLUTE_PATH` for
+normal machine setup. Review and commit any files it lists, then rerun init to
+continue. Obtain the user's approval before answering any enrollment or path
+confirmation prompt. Deploy reviewed, committed targets with `aec apply`.
+
+For an empty directory or targeted Codex setup:
 
 ```text
 aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]

@@ -10,8 +10,15 @@ public static class AecApplication
     internal const string CopilotSourceRelativePath =
         "environment/providers/copilot/copilot-instructions.md";
 
-    public static int Run(string[] args, TextWriter output, TextWriter error) =>
-        Run(args, Console.In, output, error);
+    public static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        if (args is [AecIdentifiers.Codex or AecIdentifiers.Copilot or AecIdentifiers.ChatGpt, "init", ..])
+        {
+            error.WriteLine("Provider-specific init is for targeted setup. Use `aec init --repo ABSOLUTE_PATH` for normal machine setup.");
+        }
+
+        return Run(args, Console.In, output, error);
+    }
 
     internal static int Run(string[] args, TextReader input, TextWriter output, TextWriter error,
         CancellationToken cancellationToken = default)
@@ -40,11 +47,12 @@ public static class AecApplication
                 "migrate" => RunMigration(args, input, output, error, cancellationToken),
                 "skills" => RunPersonalSkills(args, input, output),
                 "apply" => RunEnrolledApply(args, output, error),
+                "init" => RunGuidedInit(args, input, output, error),
                 "render" => RenderCommand.Run(
                     RequireAbsolutePath(ParseRenderRepository(args), "--repo"), output),
                 AecIdentifiers.Codex or AecIdentifiers.Copilot or AecIdentifiers.ChatGpt =>
                     RunProvider(args, input, output, error),
-                "init" or "status" or "backup" or "uninstall" or "skill" =>
+                "status" or "backup" or "uninstall" or "skill" =>
                     throw LegacyCommandError(args),
                 _ => throw new ArgumentException($"Unknown command: {args[0]}")
             };
@@ -340,7 +348,23 @@ public static class AecApplication
             warning);
     }
 
-    private static void EnsureOtherImplicitHarnessUsesRepository(
+    private static int RunGuidedInit(string[] args, TextReader input, TextWriter output, TextWriter warning)
+    {
+        if (args.Skip(1).Any(arg => arg.StartsWith("--provider", StringComparison.Ordinal) ||
+            arg is "--codex-home" or "--copilot-home"))
+        {
+            throw LegacyCommandError(args);
+        }
+
+        if (args is not ["init", "--repo", var path])
+        {
+            throw new ArgumentException("Usage: aec init --repo ABSOLUTE_PATH");
+        }
+
+        return GuidedInitCommand.Run(RequireAbsolutePath(path, "--repo"), input, output, warning);
+    }
+
+    internal static void EnsureOtherImplicitHarnessUsesRepository(
         string repository,
         string otherProvider)
     {
@@ -800,11 +824,9 @@ public static class AecApplication
               aec upgrade
               aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
+              aec init --repo ABSOLUTE_PATH
               aec apply --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
-              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
-              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--enroll-shared]
-              aec chatgpt init --repo ABSOLUTE_PATH
               aec codex (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec copilot (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec codex install [--home ABSOLUTE_PATH]
@@ -821,8 +843,7 @@ public static class AecApplication
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Commit shared instructions, the provider overlay, and any existing policy before --enroll-shared.
-            First enrollment can prepare an empty platform policy. Review and commit it with the target before applying.
+            Init guides local harness setup for an existing repository and prepares missing targets for review.
             """;
 
         output.WriteLine(usage.ReplaceLineEndings(output.NewLine));
