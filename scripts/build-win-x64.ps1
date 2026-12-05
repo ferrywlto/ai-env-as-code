@@ -1,6 +1,8 @@
 # Build the Windows x64 Native AOT executable from this source checkout.
-# Run this script in PowerShell on an x64 Windows machine with the .NET 10 SDK
-# and Visual Studio's Desktop development with C++ workload installed.
+# Run in x64 PowerShell 7 with the .NET 10 SDK and standalone Visual Studio
+# Build Tools with the Desktop development with C++ workload. AEC launches
+# Git as a subprocess. Install Git for Windows and make git.exe available on
+# PATH. GitHub Desktop is optional.
 [CmdletBinding()]
 param()
 
@@ -10,19 +12,24 @@ if ($args.Count -ne 0) {
     throw 'Usage: ./scripts/build-win-x64.ps1'
 }
 
-# Native AOT needs the target operating system's native linker. Refuse to
-# produce a misleading artifact on another host or CPU architecture.
-$runningOnWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
-    [System.Runtime.InteropServices.OSPlatform]::Windows)
-$isX64 = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::X64
-if (-not $runningOnWindows -or -not $isX64) {
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    throw 'PowerShell 7 is required. Open x64 PowerShell 7 (pwsh) and rerun this script.'
+}
+
+# Check the OS and the shell separately before invoking the native toolchain.
+if (-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
     throw 'This build script supports only Windows on x64.'
+}
+if ([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
+    throw 'This build script requires x64 PowerShell 7. Open the x64 edition of pwsh and rerun it.'
 }
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'The .NET 10 SDK is required to build aec.'
 }
 
+# Handle native exit codes explicitly even if the caller opts into native errors.
+$PSNativeCommandUseErrorActionPreference = $false
 $installedSdks = & dotnet --list-sdks
 if ($LASTEXITCODE -ne 0 -or -not ($installedSdks -match '^10\.')) {
     throw 'The .NET 10 SDK is required to build aec.'
@@ -43,10 +50,8 @@ $output = Join-Path $repoRoot 'artifacts/aec-win-x64'
     '-p:PublishAot=true' `
     --output $output
 
-# External programs can return a failure code without raising a PowerShell
-# exception, so check it explicitly before claiming the build succeeded.
 if ($LASTEXITCODE -ne 0) {
-    throw "Native AOT publish failed with exit code $LASTEXITCODE."
+    throw "Native AOT publish failed with exit code $LASTEXITCODE. If the output says 'Platform linker not found', install standalone Visual Studio Build Tools with the Desktop development with C++ workload, MSVC x64/x86 tools, and a Windows SDK."
 }
 
 $artifact = Join-Path $output 'aec.exe'
