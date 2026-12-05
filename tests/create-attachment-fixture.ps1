@@ -71,6 +71,15 @@ try {
     }
     Write-FixtureFile (Join-Path $repository 'environment/providers/codex/overlay.md') "Codex attachment overlay.`n"
     Write-FixtureFile (Join-Path $repository 'environment/providers/copilot/overlay.md') "Copilot attachment overlay.`n"
+    Write-FixtureFile (Join-Path $env:CODEX_HOME 'skills/attachment-example/SKILL.md') @"
+---
+name: attachment-example
+description: Personal skill for the cross-platform attachment fixture.
+---
+
+Source personal skill from $sourcePlatform.
+"@
+    Invoke-FixtureAec skills backup --repo $repository
     Invoke-FixtureGit add -- environment
     Invoke-FixtureGit commit -m 'Author cross-platform attachment instructions'
 

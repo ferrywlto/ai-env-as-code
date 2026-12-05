@@ -158,6 +158,17 @@ try {
         throw 'Codex runtime did not receive the source managed personality.'
     }
 
+    $skillOutput = 'yes' | & dotnet $AecProject skills apply --repo $repo 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Personal skill apply failed (exit $LASTEXITCODE): $skillOutput"
+    }
+    foreach ($provider in $providers) {
+        $skill = Join-Path $provider.Home 'skills/attachment-example/SKILL.md'
+        if (-not [IO.File]::ReadAllText($skill).Contains("Source personal skill from $SourcePlatform.")) {
+            throw "$($provider.Name) did not receive the source personal skill."
+        }
+    }
+
     foreach ($relativePath in $originalFiles.Keys) {
         if ((Get-FileHash -LiteralPath (Join-Path $repo $relativePath)).Hash -cne $originalFiles[$relativePath]) {
             throw "Source bytes changed in $relativePath."
@@ -172,7 +183,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($version)) {
         throw 'AEC version returned no version.'
     }
-    Write-Output "$SourcePlatform -> ${platform}: both providers attached, installed their bundled skills, and report in_sync (AEC $version)."
+    Write-Output "$SourcePlatform -> ${platform}: both providers attached, received the source skill, and report in_sync (AEC $version)."
 } finally {
     foreach ($name in $originalEnvironment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $originalEnvironment[$name], 'Process')
