@@ -32,7 +32,10 @@ jobs:
             if ($LASTEXITCODE -eq 0 -or $output -notmatch 'PowerShell 7 is required') {
               throw "Expected PowerShell 7 guidance from ${name}: $output"
             }
+            Write-Output "$name reported the PowerShell 7 prerequisite."
           }
+          # The runner would otherwise forward the last expected child exit code.
+          exit 0
       - name: Test portable instruction lifecycle on Windows x64
         shell: pwsh
         run: |
