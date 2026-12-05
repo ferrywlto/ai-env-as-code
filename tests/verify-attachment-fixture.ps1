@@ -21,7 +21,10 @@ function Invoke-FixtureGit([string[]]$Arguments) {
 
 function Invoke-FixtureAec([string[]]$Arguments, [int]$ExpectedExitCode = 0, [string[]]$InputLines = @()) {
     $lines = @($InputLines | & dotnet $AecProject @Arguments 2>&1)
-    $diagnostics = @($lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+    $diagnostics = @($lines | Where-Object {
+        $_ -is [System.Management.Automation.ErrorRecord] -and
+        $_.ToString() -notlike 'Provider-specific init is for targeted setup.*'
+    })
     if ($LASTEXITCODE -ne $ExpectedExitCode -or ($ExpectedExitCode -ne 0 -and $diagnostics.Count -ne 0)) {
         throw "aec $Arguments returned $LASTEXITCODE, expected ${ExpectedExitCode}. $($lines -join "`n")"
     }
@@ -209,6 +212,17 @@ try {
     }
     if ([IO.File]::ReadAllText((Join-Path $env:CODEX_HOME 'config.toml')) -notmatch '(?m)^personality = "friendly"\s*$') {
         throw 'Codex runtime did not receive the source managed personality.'
+    }
+
+    $guided = Invoke-FixtureAec @('init', '--repo', $repo)
+    foreach ($provider in $providers) {
+        if ($guided -notmatch "(?m)^$($provider.Name): attaching committed target\s*$") {
+            throw "Guided init did not use the committed $($provider.Name) target. $guided"
+        }
+    }
+    if ((Invoke-FixtureGit @('-C', $repo, 'rev-parse', 'HEAD')) -cne $destinationCommit -or
+        @(Invoke-FixtureGit @('-C', $repo, 'status', '--porcelain')).Count -ne 0) {
+        throw 'Guided init changed the committed checkout.'
     }
 
     $skillOutput = 'yes' | & dotnet $AecProject skills apply --repo $repo 2>&1

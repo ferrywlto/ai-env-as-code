@@ -74,14 +74,17 @@ environment/platforms/<current-platform>/policy.md
 environment/providers/<selected-provider>/overlay.md
 ```
 
-After ordinary initialization, enroll the selected provider's target:
+For an existing AEC data repository, run guided setup for the local harnesses:
 
 ```text
-aec codex init --repo ABSOLUTE_PATH --enroll-shared
-aec copilot init --repo ABSOLUTE_PATH --enroll-shared
+aec init --repo ABSOLUTE_PATH
 ```
 
-Review and separately commit the new target. Enrollment does not deploy it.
+AEC checks the default Codex and Copilot homes, including overrides from
+`CODEX_HOME` and `COPILOT_HOME`. It attaches harnesses with committed
+current-platform targets and offers to prepare missing targets. When it pauses,
+review and commit the listed files, then rerun setup. Use
+`aec apply --repo ABSOLUTE_PATH` to deploy committed targets together.
 
 For an existing 1.x repository, the explicitly authorized
 `aec migrate 2.0 --repo ABSOLUTE_PATH` prepares sources, waits for exact `DONE`,
@@ -104,8 +107,8 @@ The default executable location is `$HOME/.local/bin/aec`; it must be on the
 `PATH` inherited by the local harness. The installer does not use `sudo` or
 change your shell profile. It refreshes enrolled bundled AEC skills for both
 harnesses. Set `CODEX_HOME` or `COPILOT_HOME` before running the installer if
-you use custom homes. Then select an absolute path for an empty data
-repository and initialize Codex:
+you use custom homes. If you already have a data repository, use the guided
+setup above. To bootstrap an empty directory, initialize Codex first:
 
 ```sh
 aec codex init --repo /absolute/path/to/aec-data

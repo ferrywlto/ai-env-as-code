@@ -84,7 +84,12 @@ separately approve the source/target commit. `render` does not touch runtime
 or Git history. Ordinary `status`/`backup`/`apply` require the enrolled,
 committed target; stop if enrollment is absent.
 
-Ordinary Copilot initialization:
+For normal machine setup with an existing initialized repository, use
+`aec init --repo ABSOLUTE_PATH`. Obtain the user's approval before answering an
+enrollment or path prompt. Review and commit any files init lists before
+rerunning it. Use `aec apply` to deploy reviewed, committed targets together.
+
+For targeted Copilot setup:
 
 ```text
 aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]

@@ -2,6 +2,11 @@
 
 ## Current progress
 
+- [ ] **Guide machine setup against an existing data repository.**
+  [#45](https://github.com/ferrywlto/ai-env-as-code/issues/45) adds top-level
+  init for local Codex and Copilot attachment and portable enrollment review.
+  Provider-specific init remains available for targeted setup. Verify the
+  reviewed change on the platform runners. Empty-directory setup follows in #46.
 - [ ] **Fix Windows and macOS attachment in both directions.**
   [#40](https://github.com/ferrywlto/ai-env-as-code/issues/40) now recognizes
   recorded paths from either OS in Codex and Copilot blocks and reconstructs

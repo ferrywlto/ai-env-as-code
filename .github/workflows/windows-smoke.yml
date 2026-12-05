@@ -76,7 +76,7 @@ jobs:
           }
           Write-Output $version
           $help = & ./artifacts/aec-win-x64/aec.exe help
-          if ($LASTEXITCODE -ne 0 -or -not (($help -join "`n") -match 'aec codex init')) {
+          if ($LASTEXITCODE -ne 0 -or -not (($help -join "`n") -match 'aec init --repo ABSOLUTE_PATH')) {
             throw 'aec help failed or omitted command usage.'
           }
           if (-not (($help -join "`n") -match 'aec upgrade')) {

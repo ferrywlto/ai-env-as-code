@@ -61,7 +61,7 @@ jobs:
           test -n "$version"
           printf '%s\n' "$version"
           help=$("$artifact" help)
-          printf '%s\n' "$help" | grep -Fq 'aec codex init'
+          printf '%s\n' "$help" | grep -Fq 'aec init --repo ABSOLUTE_PATH'
           printf '%s\n' "$help" | grep -Fq 'aec apply --repo ABSOLUTE_PATH'
           printf '%s\n' "$help" | grep -Fq 'aec upgrade'
           printf '%s\n' "$help"
