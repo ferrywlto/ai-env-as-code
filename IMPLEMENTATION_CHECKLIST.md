@@ -2,6 +2,12 @@
 
 ## Current progress
 
+- [x] **Guide first-time setup from an empty data directory.**
+  [#46](https://github.com/ferrywlto/ai-env-as-code/issues/46) prepares drafts
+  for the selected local harnesses, regenerates targets for review, and commits
+  and applies after approval. Setup resumes after an interrupted attachment.
+  On macOS ARM64, 394 unit tests and 165 regression tests passed. Ferry approved
+  the implementation. The issue remains open until its pull request merges.
 - [ ] **Guide machine setup against an existing data repository.**
   [#45](https://github.com/ferrywlto/ai-env-as-code/issues/45) adds top-level
   init for local Codex and Copilot attachment and portable enrollment review.

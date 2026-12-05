@@ -589,19 +589,42 @@ There is no separate backup directory or backup manifest. Git commit history is 
 source of truth. `backup` does not push or write runtime state; `apply` remains the
 separate repository-to-runtime command.
 
-## Guided init for an existing repository
+## Guided init
 
 Run `aec init --repo ABSOLUTE_PATH` for ordinary machine setup. It checks the
 homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` and
-`~/.copilot`. It attaches installed harnesses with committed current-platform
-targets, then asks which remaining harnesses to enroll. When a baseline,
-authored source, or target needs review, the command lists the paths and pauses.
-Review and commit those files, then rerun init to continue. An enrolled target
-must be committed before it is applied.
+`~/.copilot`.
 
-Provider-specific init remains available for targeted setup. ChatGPT uses a
-separate manual scaffold. Creating a repository from an empty directory still
-starts with Codex init.
+### Start from an empty directory
+
+1. Create an empty directory for the data repository and run
+   `aec init --repo ABSOLUTE_PATH`. AEC asks separately whether to enroll each
+   detected harness. You can choose Codex, Copilot, or both.
+2. Review the listed files. AEC prepares a local Git repository with baseline
+   copies of existing instructions, shared instructions, a platform policy,
+   provider overlays, and targets for the selected harnesses. Add the instructions
+   you want to carry forward to the appropriate shared, platform, or provider
+   source.
+3. Rerun `aec init --repo ABSOLUTE_PATH` to regenerate the targets. Review the
+   listed files, then enter `yes` at the confirmation prompt to commit and apply
+   the setup. You can decline and rerun init to continue editing and reviewing
+   your drafts.
+4. For later changes, use `aec apply --repo ABSOLUTE_PATH` to deploy committed
+   targets. Configure and publish to a Git remote yourself if you want to share
+   the data repository across machines. See the
+   [two-checkout workflow](#sharing-migrated-instructions-between-machines).
+
+### Attach an existing repository
+
+AEC attaches installed harnesses with committed current-platform targets, then
+asks which remaining harnesses to enroll. When a baseline, authored source, or
+target needs review, the command lists the paths and pauses. Review and commit
+those files, then rerun init to continue. An enrolled target must be committed
+before it is applied.
+
+Provider-specific init remains available for targeted setup. When called
+directly, it recommends guided init for ordinary machine setup. ChatGPT uses a
+separate manual scaffold.
 
 ## init
 

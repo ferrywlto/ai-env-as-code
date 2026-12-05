@@ -8,7 +8,9 @@ internal static class CopilotInitCommand
         TextReader input,
         TextWriter output)
     {
-        ChatGptInitCommand.ValidateRepository(repository);
+        AecApplication.EnsureNoLinksInExistingPath(repository, "Repository path");
+        AecApplication.EnsureRealDirectory(repository, "Repository");
+        GitRepository.ValidateRepositoryRoot(repository);
         AecApplication.EnsureNoLinksInExistingPath(copilotHome, "Copilot home path");
         AecApplication.EnsureRealDirectory(copilotHome, "Copilot home");
         RuntimePathGuard.EnsureRuntimeOutsideRepository(
@@ -25,14 +27,25 @@ internal static class CopilotInitCommand
                 $"Git could not inspect committed HEAD (exit code {head.ExitCode}).");
         }
 
-        if (head.ExitCode == 0)
+        var commit = head.ExitCode == 0 ? head.Output.Trim() : null;
+        if (commit is not null && GuidedInitializationHistory.IsGuidedRepository(repository, commit))
         {
-            var commit = head.Output.Trim();
-            if (CommittedTargetValidator.IsEnrolled(repository, commit, platform, AecIdentifiers.Copilot))
+            var validated = InitCommand.ValidateCompletedRepositoryForEnrollment(repository,
+                AecApplication.CopilotSourceRelativePath);
+            if (!string.Equals(commit, validated, StringComparison.Ordinal))
             {
-                return AttachEnrolledRepository(
-                    repository, copilotHome, input, commit, platform, output);
+                throw new InvalidOperationException("Repository HEAD changed during Copilot attachment.");
             }
+        }
+        else
+        {
+            AecApplication.EnsureSourceDirectories(repository);
+        }
+
+        if (commit is not null && CommittedTargetValidator.IsEnrolled(repository, commit, platform, AecIdentifiers.Copilot))
+        {
+            return AttachEnrolledRepository(
+                repository, copilotHome, input, commit, platform, output);
         }
 
         var runtimePath = Path.Combine(copilotHome, "copilot-instructions.md");

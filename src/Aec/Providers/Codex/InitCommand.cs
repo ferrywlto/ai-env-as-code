@@ -443,7 +443,14 @@ internal static class InitCommand
     {
         // Enrollment already checked this machine's runtime binding. The
         // committed canonical block may retain another machine's checkout path.
-        return LoadCompletedRepository(repository, allowedEnrollmentPaths).Commit;
+        var history = ReadInitializationHistory(repository, required: true);
+        if (history.RootSubject == GuidedInitializationHistory.InitialCommitSubject)
+        {
+            ValidateCompletedWorktree(repository, allowedEnrollmentPaths);
+            return ValidateCompletedHistory(repository, history);
+        }
+
+        return LoadCompletedRepository(repository, allowedEnrollmentPaths, history).Commit;
     }
 
     private static CompletedSnapshot LoadCompletedRepository(
@@ -451,10 +458,36 @@ internal static class InitCommand
         string[]? allowedEnrollmentPaths = null,
         InitializationHistory? history = null)
     {
+        AecApplication.EnsureSourceDirectories(repository);
+        ValidateCompletedWorktree(repository, allowedEnrollmentPaths);
+        var commit = GitRepository.ResolveHeadCommit(repository);
+        var files = CommittedFileReader.ReadCommittedFiles(repository, commit,
+            (AecApplication.SourceRelativePath, "Canonical source"),
+            (AecApplication.ConfigSourceRelativePath, "Canonical config"));
+        var content = files[0];
+        var config = files[1];
+        _ = CodexPersonalityConfig.ReadCanonical(
+            config,
+            Path.Combine(repository, AecApplication.ConfigSourceRelativePath));
+        var binding = AecInstructionBlock.ReadRepositoryBinding(content)
+            ?? throw new InvalidDataException(
+                "Canonical instructions do not contain a supported initialized AEC block.");
+
+        history ??= ReadInitializationHistory(repository, required: true);
+        if (!string.Equals(commit, ValidateCompletedHistory(repository, history), StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Repository HEAD changed while completed initialization was inspected.");
+        }
+
+        return new CompletedSnapshot(commit, content, config, binding);
+    }
+
+    private static void ValidateCompletedWorktree(string repository, string[]? allowedEnrollmentPaths)
+    {
         AecApplication.EnsureRealDirectory(repository, "Repository");
         var gitDirectory = Path.Combine(repository, ".git");
         AecApplication.EnsureRealDirectory(gitDirectory, "Git directory");
-        AecApplication.EnsureSourceDirectories(repository);
         EnsureContainedGitMetadata(repository, gitDirectory);
         BackupCommand.ValidateRepository(repository);
         EnsureMainBranch(repository);
@@ -475,28 +508,26 @@ internal static class InitCommand
                     "Repository has changes outside the selected enrollment target.");
             }
         }
+    }
 
+    private static string ValidateCompletedHistory(string repository, InitializationHistory history)
+    {
         var commit = GitRepository.ResolveHeadCommit(repository);
-        var files = CommittedFileReader.ReadCommittedFiles(repository, commit,
-            (AecApplication.SourceRelativePath, "Canonical source"),
-            (AecApplication.ConfigSourceRelativePath, "Canonical config"));
-        var content = files[0];
-        var config = files[1];
-        _ = CodexPersonalityConfig.ReadCanonical(
-            config,
-            Path.Combine(repository, AecApplication.ConfigSourceRelativePath));
-        var binding = AecInstructionBlock.ReadRepositoryBinding(content)
-            ?? throw new InvalidDataException(
-                "Canonical instructions do not contain a supported initialized AEC block.");
-
-        history ??= ReadInitializationHistory(repository, required: true);
         if (history.Commits.Length != 0 &&
             !string.Equals(history.Commits[^1], commit, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
                 "Repository HEAD changed while completed initialization was inspected.");
         }
-        ValidateInitializationHistory(repository, history);
+
+        if (history.RootSubject == GuidedInitializationHistory.InitialCommitSubject)
+        {
+            GuidedInitializationHistory.ValidateRoot(repository, history.Commits[0]);
+        }
+        else
+        {
+            ValidateInitializationHistory(repository, history);
+        }
 
         // Pin the inspected snapshot after all history checks so a concurrent checkout
         // cannot silently redirect the later attachment apply.
@@ -508,7 +539,7 @@ internal static class InitCommand
         }
 
         EnsureMainBranch(repository);
-        return new CompletedSnapshot(commit, content, config, binding);
+        return commit;
     }
 
     internal static void ValidateInitializationHistory(string repository)
@@ -538,7 +569,7 @@ internal static class InitCommand
     private static InitializationHistory? FindCompletedInitializationHistory(string repository)
     {
         var history = ReadInitializationHistory(repository, required: false);
-        return history.RootSubject == LegacyInitializedRootSubject ||
+        return history.RootSubject is LegacyInitializedRootSubject or GuidedInitializationHistory.InitialCommitSubject ||
             (history.Commits.Length >= 2 && IsBackupRootSubject(history.RootSubject))
             ? history
             : null;
@@ -690,7 +721,7 @@ internal static class InitCommand
         }
     }
 
-    private static byte[] ReadBoundedBlob(
+    internal static byte[] ReadBoundedBlob(
         string repository,
         string objectId,
         string label)
@@ -1028,7 +1059,7 @@ internal static class InitCommand
             : commit;
     }
 
-    private static void EnsureRootCommit(byte[] commitObject)
+    internal static void EnsureRootCommit(byte[] commitObject)
     {
         var remaining = commitObject.AsSpan();
         while (true)
@@ -1095,7 +1126,7 @@ internal static class InitCommand
         }
     }
 
-    private static Dictionary<string, GitTreeEntry> ReadTreeEntries(
+    internal static Dictionary<string, GitTreeEntry> ReadTreeEntries(
         string repository,
         string commit)
     {
@@ -1321,7 +1352,7 @@ internal static class InitCommand
 
     private sealed record InitializationHistory(string[] Commits, string? RootSubject);
 
-    private sealed record GitTreeEntry(string ObjectId);
+    internal sealed record GitTreeEntry(string ObjectId);
 
     private enum BaselineFormat
     {
