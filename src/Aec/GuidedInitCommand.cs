@@ -203,9 +203,28 @@ internal static class GuidedInitCommand
         }
 
         var value = GitProcess.RequireSuccess(result, "Git could not read guided setup selections").Output;
-        var providers = value.TrimEnd('\0').Split(',');
-        var selected = harnesses.Where(harness => providers.Contains(harness.Provider, StringComparer.Ordinal)).ToArray();
-        if (selected.Length == 0 || value != string.Join(",", selected.Select(harness => harness.Provider)) + '\0')
+        var entries = value.TrimEnd('\0').Split(',');
+        var selected = new List<Harness>();
+        foreach (var harness in harnesses)
+        {
+            var entry = entries.FirstOrDefault(entry => entry == harness.Provider ||
+                entry.StartsWith(harness.Provider + "=", StringComparison.Ordinal));
+            if (entry is null)
+            {
+                continue;
+            }
+
+            var fingerprint = entry == harness.Provider ? string.Empty : entry[(harness.Provider.Length + 1)..];
+            if (entry != harness.Provider && fingerprint != "missing" &&
+                !InstructionTargetDigest.IsValid(fingerprint))
+            {
+                throw new InvalidDataException("Guided setup instruction fingerprint is invalid.");
+            }
+
+            selected.Add(harness with { Fingerprint = fingerprint });
+        }
+
+        if (selected.Count == 0 || value != string.Join(",", selected.Select(harness => harness.DraftEntry)) + '\0')
         {
             throw new InvalidDataException("Guided setup selections are invalid.");
         }
@@ -213,7 +232,7 @@ internal static class GuidedInitCommand
         var gitDirectory = Path.Combine(repository, ".git");
         AecApplication.EnsureRealDirectory(gitDirectory, "Guided setup Git directory");
         InitCommand.EnsureContainedGitMetadata(repository, gitDirectory);
-        return selected;
+        return [.. selected];
     }
 
     private static Dictionary<string, byte[]> PrepareDraft(
@@ -224,11 +243,18 @@ internal static class GuidedInitCommand
         var platformPolicy = ReadDraftFile(repository, policy);
         files.Add(SharedSource, (shared, shared ?? []));
         files.Add(policy, (platformPolicy, platformPolicy ?? []));
-        foreach (var harness in selected)
+        for (var index = 0; index < selected.Length; index++)
         {
-            foreach (var (path, file) in PrepareBaseline(repository, harness))
+            var harness = selected[index];
+            var baselines = PrepareBaseline(repository, harness, out var fingerprint);
+            foreach (var (path, file) in baselines)
             {
                 files.Add(path, file);
+            }
+
+            if (isEmpty)
+            {
+                selected[index] = harness with { Fingerprint = fingerprint };
             }
 
             var overlay = ReadDraftFile(repository, harness.Overlay);
@@ -255,7 +281,7 @@ internal static class GuidedInitCommand
 
             GitRepository.InitializeEmptyRepository(repository, "main", "Git could not initialize the AEC data repository");
             GitRepository.SetLocalConfiguration(repository, DraftProvidersKey,
-                string.Join(",", selected.Select(harness => harness.Provider)), "Git could not save setup selections");
+                string.Join(",", selected.Select(harness => harness.DraftEntry)), "Git could not save setup selections");
             GitRepository.SetLocalConfiguration(repository, "core.autocrlf", "false",
                 "Git could not configure exact instruction bytes");
         }
@@ -269,21 +295,26 @@ internal static class GuidedInitCommand
     }
 
     private static Dictionary<string, (byte[]? Current, byte[] Desired)> PrepareBaseline(
-        string repository, Harness harness)
+        string repository, Harness harness) => PrepareBaseline(repository, harness, out _);
+
+    private static Dictionary<string, (byte[]? Current, byte[] Desired)> PrepareBaseline(
+        string repository, Harness harness, out string? fingerprint)
     {
         RuntimePathGuard.EnsureRuntimeOutsideRepository(repository, harness.Home, harness.FileName,
             "Provider runtime target");
         var files = new Dictionary<string, (byte[]? Current, byte[] Desired)>(StringComparer.Ordinal);
         var currentBaseline = ReadDraftFile(repository, harness.Baseline);
         var baseline = currentBaseline;
+        fingerprint = null;
         if (baseline is null)
         {
             AecApplication.EnsureRealDirectory(harness.Home, "Provider home");
             var runtime = AecApplication.ReadOptionalTextFile(Path.Combine(harness.Home, harness.FileName),
-                "Provider runtime instructions") ?? [];
+                "Provider runtime instructions");
+            fingerprint = InstructionFingerprint(runtime);
             baseline = harness.Provider == AecIdentifiers.Codex
-                ? AecInstructionBlock.Merge(runtime, repository)
-                : CopilotInstructionBlock.Merge(runtime, repository);
+                ? AecInstructionBlock.Merge(runtime ?? [], repository)
+                : CopilotInstructionBlock.Merge(runtime ?? [], repository);
             if (baseline.Length > AecApplication.MaximumTextBytes)
             {
                 throw new InvalidDataException($"Guided setup file exceeds 1 MiB: {harness.Baseline}");
@@ -382,6 +413,10 @@ internal static class GuidedInitCommand
         {
             AecApplication.EnsureNoLinksInExistingPath(harness.Home, "Provider home path");
             AecApplication.EnsureRealDirectory(harness.Home, "Provider home");
+            var runtimePath = Path.Combine(harness.Home, harness.FileName);
+            var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Provider runtime instructions");
+            EnsureCapturedInstructions(repository, harness.Provider, runtimePath, runtime,
+                harness.Fingerprint!, reviewed[harness.Baseline]);
         }
 
         GuidedInitializationHistory.ValidateDraft(repository, reviewed);
@@ -460,8 +495,40 @@ internal static class GuidedInitCommand
             AecApplication.EnsureOtherImplicitHarnessUsesRepository(repository, other);
         }
         return harness.Provider == AecIdentifiers.Codex
-            ? InitCommand.Run(repository, harness.Home, input, output, warning)
-            : CopilotInitCommand.Run(repository, harness.Home, input, output);
+            ? InitCommand.Run(repository, harness.Home, input, output, warning, harness.Fingerprint)
+            : CopilotInitCommand.Run(repository, harness.Home, input, output, harness.Fingerprint);
+    }
+
+    internal static void EnsureCapturedInstructions(string repository, string provider, string runtimePath,
+        byte[]? runtime, string fingerprint, byte[] baseline)
+    {
+        // Older drafts recorded only the provider names. Their normalized baseline is the only capture available.
+        var matches = fingerprint.Length != 0
+            ? fingerprint == InstructionFingerprint(runtime)
+            : MatchesLegacyCapture(repository, provider, runtime ?? [], baseline);
+        if (!matches)
+        {
+            throw new InvalidOperationException($"Live instructions at {runtimePath} changed since guided setup captured them. " +
+                "Save your edits separately, restore the original live instructions, and rerun aec init.");
+        }
+    }
+
+    private static string InstructionFingerprint(byte[]? runtime) =>
+        runtime is null ? "missing" : InstructionTargetDigest.Compute(runtime);
+
+    private static bool MatchesLegacyCapture(string repository, string provider, byte[] runtime, byte[] baseline)
+    {
+        if (runtime.AsSpan().SequenceEqual(baseline))
+        {
+            return true;
+        }
+
+        // Normalizing an existing managed block could mask edits to its contents.
+        return provider == AecIdentifiers.Codex
+            ? AecInstructionBlock.ReadRepositoryBinding(runtime) is null &&
+                baseline.AsSpan().SequenceEqual(AecInstructionBlock.Merge(runtime, repository))
+            : CopilotInstructionBlock.ReadManagedBinding(runtime) is null &&
+                baseline.AsSpan().SequenceEqual(CopilotInstructionBlock.Merge(runtime, repository));
     }
 
     private static bool IsCommitted(string repository, string head, string path) =>
@@ -485,8 +552,10 @@ internal static class GuidedInitCommand
         }
     }
 
-    private sealed record Harness(string Provider, string Home, string Baseline, string FileName)
+    private sealed record Harness(string Provider, string Home, string Baseline, string FileName,
+        string? Fingerprint = null)
     {
+        public string DraftEntry => string.IsNullOrEmpty(Fingerprint) ? Provider : $"{Provider}={Fingerprint}";
         public string[] BaselinePaths => Provider == AecIdentifiers.Codex
             ? [Baseline, AecApplication.ConfigSourceRelativePath]
             : [Baseline];

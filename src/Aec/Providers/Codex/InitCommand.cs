@@ -9,7 +9,8 @@ internal static class InitCommand
         string codexHome,
         TextReader input,
         TextWriter output,
-        TextWriter warning)
+        TextWriter warning,
+        string? guidedInstructionsFingerprint = null)
     {
         var targetWasMissing = !Directory.Exists(directoryPath);
         var isFreshTarget = IsFreshTarget(directoryPath);
@@ -45,7 +46,8 @@ internal static class InitCommand
                     completed,
                     platform,
                     output,
-                    warning);
+                    warning,
+                    guidedInstructionsFingerprint);
             }
 
             return AttachCompletedRepository(
@@ -313,7 +315,8 @@ internal static class InitCommand
         CompletedSnapshot completed,
         string platform,
         TextWriter output,
-        TextWriter warning)
+        TextWriter warning,
+        string? guidedInstructionsFingerprint)
     {
         var target = CommittedTargetValidator.Read(repository, platform, AecIdentifiers.Codex);
         var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Runtime target");
@@ -328,6 +331,13 @@ internal static class InitCommand
             throw new InvalidOperationException(
                 "Codex runtime instructions are bound to a different AEC platform.");
         }
+        var alreadyAttached = locallyBound && runtimeBinding!.Platform is not null;
+        if (!alreadyAttached && guidedInstructionsFingerprint is not null)
+        {
+            GuidedInitCommand.EnsureCapturedInstructions(repository, AecIdentifiers.Codex,
+                runtimePath, runtime, guidedInstructionsFingerprint, completed.Content);
+        }
+
         var existingRepository = runtimeBinding?.Repository ?? completed.Binding.Repository;
         var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         var configPath = Path.Combine(codexHome, "config.toml");
@@ -349,7 +359,7 @@ internal static class InitCommand
 
         // A locally bound portable runtime belongs to status/apply, not init.
         // A legacy block is upgraded once so this enrollment uses its target.
-        if (locallyBound && runtimeBinding!.Platform is not null)
+        if (alreadyAttached)
         {
             AecSkillInstaller.Install(codexHome);
             VerifyEnrolledInputs(repository, completed, platform, target);
