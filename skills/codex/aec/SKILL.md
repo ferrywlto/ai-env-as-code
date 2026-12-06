@@ -140,12 +140,14 @@ remain intact.
 
 ## Initialize or attach
 
-For an existing initialized repository, use `aec init --repo ABSOLUTE_PATH` for
-normal machine setup. Review and commit any files it lists, then rerun init to
-continue. Obtain the user's approval before answering any enrollment or path
-confirmation prompt. Deploy reviewed, committed targets with `aec apply`.
+For normal machine setup, use `aec init --repo ABSOLUTE_PATH`. When setup
+completes, guided init applies committed targets to the attached harnesses.
+Obtain the user's deployment approval before running or resuming guided init.
+Obtain approval before answering any enrollment or path confirmation prompt.
+If setup pauses, review the listed files and obtain approval for any setup
+commit before continuing.
 
-For an empty directory or targeted Codex setup:
+For targeted Codex setup:
 
 ```text
 aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
