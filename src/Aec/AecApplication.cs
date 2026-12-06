@@ -417,7 +417,15 @@ public static class AecApplication
         }
 
         var repository = RequireAbsolutePath(args[2], "--repo");
-        var previews = EnrolledApplyPreflight.Read(repository, ResolveCodexHome(null), ResolveCopilotHome(null));
+        return ApplyEnrolledProviders(repository, ResolveCodexHome(null), ResolveCopilotHome(null), output, error);
+    }
+
+    internal static int ApplyEnrolledProviders(
+        string repository, string codexHome, string copilotHome, TextWriter output, TextWriter error,
+        IReadOnlyCollection<string>? selectedProviders = null, string? expectedCommit = null)
+    {
+        var previews = EnrolledApplyPreflight.Read(repository, codexHome, copilotHome, selectedProviders,
+            expectedCommit);
         var failed = false;
         foreach (var provider in new[] { AecIdentifiers.Codex, AecIdentifiers.Copilot })
         {
@@ -844,6 +852,7 @@ public static class AecApplication
               platform: local paths or OS rules
               provider: one harness's mechanics
             Init guides local harness setup from an empty directory or an existing AEC data repository.
+            Completed setup applies committed instructions to the attached harnesses.
             Review and approve first-time setup before AEC commits and applies instructions.
             """;
 

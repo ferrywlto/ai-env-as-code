@@ -417,6 +417,7 @@ public sealed class SharedEnrollmentTests
         var declined = RunGuided(pulled, codexHome, copilotHome, "no\n");
         Assert.Equal(1, declined.ExitCode);
         Assert.Contains("attachment declined", declined.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain(": unchanged", declined.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(codexHome, "AGENTS.md")));
         Assert.False(File.Exists(Path.Combine(copilotHome, "copilot-instructions.md")));
 
@@ -428,9 +429,28 @@ public sealed class SharedEnrollmentTests
         Assert.Equal(layout.Head(), TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim());
         Assert.Empty(TestGit.Run(pulled, "status", "--porcelain").Output);
 
+        var runtimes = new Dictionary<string, string>();
+        if (codex)
+            runtimes.Add("codex", Path.Combine(codexHome, "AGENTS.md"));
+        if (copilot)
+            runtimes.Add("copilot", Path.Combine(copilotHome, "copilot-instructions.md"));
+        var expected = runtimes.Values.ToDictionary(path => path, File.ReadAllText);
+        foreach (var path in runtimes.Values)
+        {
+            Assert.Contains("Shared approval.", expected[path], StringComparison.Ordinal);
+            File.WriteAllText(path, expected[path].Replace("Shared approval.", "Local runtime edit.",
+                StringComparison.Ordinal));
+        }
+
         var repeat = RunGuided(pulled, codexHome, copilotHome, "");
         Assert.True(repeat.ExitCode == 0, repeat.Error);
         Assert.DoesNotContain("do you want to use", repeat.Output, StringComparison.Ordinal);
+        foreach (var (provider, path) in runtimes)
+        {
+            Assert.Contains($"{provider}: unchanged", attached.Output, StringComparison.Ordinal);
+            Assert.Contains($"{provider}: applied", repeat.Output, StringComparison.Ordinal);
+            Assert.Equal(expected[path], File.ReadAllText(path));
+        }
     }
 
     [Fact]
@@ -447,6 +467,8 @@ public sealed class SharedEnrollmentTests
 
         var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
         Assert.True(prepared.ExitCode == 0, prepared.Error);
+        Assert.DoesNotContain("codex: unchanged", prepared.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: applied", prepared.Output, StringComparison.Ordinal);
         Assert.Equal(0, new FileInfo(layout.PlatformSource).Length);
         var target = File.ReadAllBytes(layout.TargetPath("codex"));
         Assert.Equal(head, layout.Head());
@@ -454,6 +476,8 @@ public sealed class SharedEnrollmentTests
         var retry = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
         Assert.Equal(0, retry.ExitCode);
         Assert.Contains("paused for review", retry.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: unchanged", retry.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: applied", retry.Output, StringComparison.Ordinal);
         Assert.Equal(target, File.ReadAllBytes(layout.TargetPath("codex")));
         Assert.Equal(head, layout.Head());
 
@@ -461,8 +485,28 @@ public sealed class SharedEnrollmentTests
         var completed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
         Assert.True(completed.ExitCode == 0, completed.Error);
         Assert.Contains("codex: attaching committed target", completed.Output, StringComparison.Ordinal);
+        Assert.Contains("codex: unchanged", completed.Output, StringComparison.Ordinal);
         Assert.Contains("in_sync", TestApplication.Run("codex", "status", "--repo", layout.Repository,
             "--home", layout.CodexHome).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuidedInitAppliesOnlyAttachedProvidersWhenAnotherEnrollmentIsDeclined()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.InitializeCopilot();
+        layout.CommitAuthoredSources("codex");
+        Assert.Equal(0, layout.Enroll("codex").ExitCode);
+        layout.CommitSetupFiles(layout.TargetRelativePath("codex"));
+        var copilotBefore = File.ReadAllBytes(layout.CopilotRuntime);
+
+        var result = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\n");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Contains("copilot: enrollment skipped", result.Output, StringComparison.Ordinal);
+        Assert.Contains("codex: unchanged", result.Output, StringComparison.Ordinal);
+        Assert.Equal(copilotBefore, File.ReadAllBytes(layout.CopilotRuntime));
+        Assert.False(File.Exists(layout.TargetPath("copilot")));
     }
 
     [Fact]

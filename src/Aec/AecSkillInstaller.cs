@@ -28,7 +28,8 @@ internal static class AecSkillInstaller
                 "21f345b7d28c8eeec8402b5611eb4d51fb39fdb30b560215c7db9a2539689459",
                 "6f65496a376768c50d02bc64632767a667ecc9b6e6ed6db8bcf383bf9a457322",
                 "990bab4f378060a735f8c46665bfd35b25e467829d0147aea48a7aed4e56cd5f",
-                "2d4546bd6db1e67c6043da020deb6505b562d38be710c60705b7fa655c06f900"
+                "2d4546bd6db1e67c6043da020deb6505b562d38be710c60705b7fa655c06f900",
+                "1f70765b0f78993f8bba54ec5a4bcffefaf9a760e4a6f21a6daf70ad00285275"
             ])
     ];
 
@@ -62,7 +63,8 @@ internal static class AecSkillInstaller
                 "b395a65c78501d9f03a465e72afdfbebd8c1d760502740beec3577d73b4179eb",
                 "384301fca65d89f40080eb6dfb0de682d5c3d442c7748a23deda5c05aedb878e",
                 "aaf4780f8e06ef6f21eb635d2ab8a447d328ecaefad38214e8cbb7798fbe7b94",
-                "4c0fbad08f7bfd63ae03d2789eb32e9d129f8c166232da9eec155f92808b5cea"
+                "4c0fbad08f7bfd63ae03d2789eb32e9d129f8c166232da9eec155f92808b5cea",
+                "cf31bb847c39ae0c16f38484f0bb184e4a972f634c147e40516ae414bea664ea"
             ]),
         new(
             Path.Combine(AgentsDirectoryName, OpenAiFileName),

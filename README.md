@@ -84,8 +84,9 @@ AEC checks the default Codex and Copilot homes, including overrides from
 `CODEX_HOME` and `COPILOT_HOME`. For an empty directory, choose which harnesses
 to enroll, edit the prepared instruction sources, and rerun init. Review the
 generated targets before approving the commit and apply. For an existing
-repository, init attaches committed current-platform targets and offers to
-prepare missing targets for review. Use `aec apply --repo ABSOLUTE_PATH` to
+repository, init attaches committed current-platform targets and automatically
+applies them when setup finishes. It offers to prepare missing targets for
+review. Use `aec apply --repo ABSOLUTE_PATH` to
 deploy later committed changes together. See the [setup guide](docs/reference.md#guided-init).
 
 For an existing 1.x repository, the explicitly authorized
