@@ -199,6 +199,56 @@ public sealed class SharedEnrollmentTests
         }
     }
 
+    [Theory]
+    [InlineData("codex", false)]
+    [InlineData("copilot", false)]
+    [InlineData("codex", true)]
+    [InlineData("copilot", true)]
+    public void GuidedInitPreservesLiveEditsMadeAfterDraftCreation(string provider, bool legacyDraft)
+    {
+        var codex = provider == "codex";
+        using var layout = new EnrollmentLayout(seedHistory: false, createCodexHome: codex);
+        if (!codex)
+        {
+            Directory.CreateDirectory(layout.CopilotHome);
+        }
+
+        var runtime = codex ? layout.CodexRuntime : layout.CopilotRuntime;
+        var baseline = Path.Combine(layout.Repository,
+            codex ? AecApplication.SourceRelativePath : AecApplication.CopilotSourceRelativePath);
+        const string original = "Existing instructions.\n";
+        const string edited = original + "Edited during review.\n";
+        File.WriteAllText(runtime, original);
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+        if (legacyDraft)
+        {
+            var marker = TestGit.Run(layout.Repository, "config", "--local", "aec.guidedInitProviders", provider);
+            Assert.True(marker.ExitCode == 0, marker.Error);
+        }
+
+        var capturedBaseline = File.ReadAllBytes(baseline);
+        File.WriteAllText(layout.SharedSource, "Reviewed shared instructions.\n");
+        File.WriteAllText(runtime, edited);
+
+        var stopped = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.Equal(1, stopped.ExitCode);
+        Assert.Contains("changed since", stopped.Error, StringComparison.Ordinal);
+        Assert.Contains(runtime, stopped.Error, StringComparison.Ordinal);
+        AssertUncommittedGuidedSetup(layout.Repository);
+        Assert.Equal(edited, File.ReadAllText(runtime));
+        Assert.Equal(capturedBaseline, File.ReadAllBytes(baseline));
+        Assert.Equal("Reviewed shared instructions.\n", File.ReadAllText(layout.SharedSource));
+
+        File.WriteAllText(runtime, original);
+        var resumed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.True(resumed.ExitCode == 0, resumed.Error);
+        Assert.Contains("Reviewed shared instructions.", File.ReadAllText(runtime), StringComparison.Ordinal);
+        Assert.Equal(capturedBaseline, File.ReadAllBytes(baseline));
+    }
+
     [Fact]
     public void GuidedInitAttachesToACloneOfACopilotOnlyBootstrap()
     {
@@ -245,11 +295,24 @@ public sealed class SharedEnrollmentTests
         Assert.Contains("Existing AEC skill conflicts", stopped.Error, StringComparison.Ordinal);
         var commit = layout.Head();
         Assert.True(File.Exists(layout.CodexRuntime));
+        File.AppendAllText(layout.CodexRuntime, "Edited after Codex attached.\n");
         var codex = File.ReadAllBytes(layout.CodexRuntime);
         Assert.False(File.Exists(layout.CopilotRuntime));
         Assert.Equal("Existing custom skill.", File.ReadAllText(skill));
 
         File.Delete(skill);
+        const string pendingInstructions = "Added before retrying setup.\n";
+        File.WriteAllText(layout.CopilotRuntime, pendingInstructions);
+        var changed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+
+        Assert.Equal(1, changed.ExitCode);
+        Assert.Contains("changed since", changed.Error, StringComparison.Ordinal);
+        Assert.Contains(layout.CopilotRuntime, changed.Error, StringComparison.Ordinal);
+        Assert.Equal(commit, layout.Head());
+        Assert.Equal(codex, File.ReadAllBytes(layout.CodexRuntime));
+        Assert.Equal(pendingInstructions, File.ReadAllText(layout.CopilotRuntime));
+
+        File.Delete(layout.CopilotRuntime);
         var resumed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
 
         Assert.True(resumed.ExitCode == 0, resumed.Error);

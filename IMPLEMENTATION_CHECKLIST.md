@@ -2,6 +2,12 @@
 
 ## Current progress
 
+- [x] **Preserve live instruction edits during guided setup.**
+  [#49](https://github.com/ferrywlto/ai-env-as-code/issues/49) adds checks before
+  the setup commit and before each Codex or Copilot attachment. On macOS ARM64,
+  394 unit tests and 57 enrollment and Copilot init tests passed, including
+  edits during review and retrying an interrupted attachment. Ferry approved
+  the implementation. The issue remains open pending pull request merge.
 - [x] **Guide first-time setup from an empty data directory.**
   [#46](https://github.com/ferrywlto/ai-env-as-code/issues/46) prepares drafts
   for the selected local harnesses, regenerates targets for review, and commits

@@ -6,7 +6,8 @@ internal static class CopilotInitCommand
         string repository,
         string copilotHome,
         TextReader input,
-        TextWriter output)
+        TextWriter output,
+        string? guidedInstructionsFingerprint = null)
     {
         AecApplication.EnsureNoLinksInExistingPath(repository, "Repository path");
         AecApplication.EnsureRealDirectory(repository, "Repository");
@@ -45,7 +46,7 @@ internal static class CopilotInitCommand
         if (commit is not null && CommittedTargetValidator.IsEnrolled(repository, commit, platform, AecIdentifiers.Copilot))
         {
             return AttachEnrolledRepository(
-                repository, copilotHome, input, commit, platform, output);
+                repository, copilotHome, input, commit, platform, output, guidedInstructionsFingerprint);
         }
 
         var runtimePath = Path.Combine(copilotHome, "copilot-instructions.md");
@@ -150,7 +151,8 @@ internal static class CopilotInitCommand
         TextReader input,
         string commit,
         string platform,
-        TextWriter output)
+        TextWriter output,
+        string? guidedInstructionsFingerprint)
     {
         var canonical = CommittedFileReader.ReadCommittedFile(
             repository, commit, AecApplication.CopilotSourceRelativePath,
@@ -173,6 +175,12 @@ internal static class CopilotInitCommand
             throw new InvalidOperationException(
                 "Copilot runtime instructions are bound to a different AEC platform.");
         }
+        var alreadyAttached = locallyBound && runtimeBinding!.Platform is not null;
+        if (!alreadyAttached && guidedInstructionsFingerprint is not null)
+        {
+            GuidedInitCommand.EnsureCapturedInstructions(repository, AecIdentifiers.Copilot,
+                runtimePath, runtime, guidedInstructionsFingerprint, canonical);
+        }
 
         var existingRepository = runtimeBinding?.Repository ?? canonicalBinding.Repository;
         var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
@@ -187,7 +195,7 @@ internal static class CopilotInitCommand
 
         // An already-portable local runtime is owned by status/apply. Only a
         // missing or legacy runtime needs an attachment write from this target.
-        if (locallyBound && runtimeBinding!.Platform is not null)
+        if (alreadyAttached)
         {
             var installed = AecSkillInstaller.InstallCopilot(copilotHome);
             VerifyEnrolledInputs(repository, commit, platform, canonical, target);

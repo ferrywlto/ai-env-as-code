@@ -614,6 +614,14 @@ homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` an
    the data repository across machines. See the
    [two-checkout workflow](#sharing-migrated-instructions-between-machines).
 
+If live instructions change after AEC captures the baseline, guided setup
+stops before committing or overwriting the changed file. Save the edits
+separately, restore the original live instructions, and rerun `aec init`.
+If setup is still uncommitted and you want to capture the edited instructions,
+start in a new empty data directory and copy your reviewed authored sources
+into the new drafts. After an interrupted attachment, rerunning `aec init`
+reuses the existing setup commit and preserves any already attached instructions.
+
 ### Attach an existing repository
 
 AEC attaches installed harnesses with committed current-platform targets, then
