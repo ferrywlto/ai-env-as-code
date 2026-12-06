@@ -209,10 +209,10 @@ Git may use any host; AEC does not perform the transport. On another machine:
    `yes` at the confirmation prompt. Attachment updates local runtime files
    while preserving committed canonical files and Git HEAD. A conflicting
    implicit harness binding still stops setup. When enrollment pauses for review,
-   review and commit the listed files, then rerun init.
-3. Run `aec apply --repo ABSOLUTE_PATH` to deploy to enrolled local providers.
-   For custom homes, set `CODEX_HOME` or `COPILOT_HOME` before running it.
-   Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
+   review and commit the listed files, then rerun init. When setup completes,
+   init runs apply for the providers it attached. For custom homes, set
+   `CODEX_HOME` or `COPILOT_HOME` before running init.
+3. Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
    or `aec copilot status --repo ABSOLUTE_PATH`. Both machines share committed
    authored text, and each runtime block names its own checkout. Initial apply
    may report `unchanged` because init already used the committed target.
@@ -627,8 +627,8 @@ reuses the existing setup commit and preserves any already attached instructions
 AEC attaches installed harnesses with committed current-platform targets, then
 asks which remaining harnesses to enroll. When a baseline, authored source, or
 target needs review, the command lists the paths and pauses. Review and commit
-those files, then rerun init to continue. An enrolled target must be committed
-before it is applied.
+those files, then rerun init to continue. When setup completes, it automatically
+runs apply for the attached harnesses using their committed targets.
 
 Provider-specific init remains available for targeted setup. When called
 directly, it recommends guided init for ordinary machine setup. ChatGPT uses a

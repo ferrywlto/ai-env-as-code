@@ -409,6 +409,7 @@ public sealed class ChatGptInitTests
               platform: local paths or OS rules
               provider: one harness's mechanics
             Init guides local harness setup from an empty directory or an existing AEC data repository.
+            Completed setup applies committed instructions to the attached harnesses.
             Review and approve first-time setup before AEC commits and applies instructions.
             """;
 

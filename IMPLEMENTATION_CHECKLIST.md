@@ -2,6 +2,11 @@
 
 ## Current progress
 
+- [x] **Apply committed instructions when guided init completes.**
+  [#51](https://github.com/ferrywlto/ai-env-as-code/issues/51) uses the shared
+  apply workflow after existing-repository setup finishes. On macOS ARM64,
+  448 unit and focused regression tests passed. Ferry approved the
+  implementation. The issue stays open until the pull request merges.
 - [x] **Preserve live instruction edits during guided setup.**
   [#49](https://github.com/ferrywlto/ai-env-as-code/issues/49) adds checks before
   the setup commit and before each Codex or Copilot attachment. On macOS ARM64,

@@ -161,7 +161,10 @@ internal static class GuidedInitCommand
             return 0;
         }
 
-        return 0;
+        return enrolled.Length == 0
+            ? 0
+            : AecApplication.ApplyEnrolledProviders(repository, codexHome, copilotHome, output, warning,
+                enrolled.Select(harness => harness.Provider).ToArray(), head);
     }
 
     private static void ReportHarnesses(Harness[] harnesses, TextWriter output)
