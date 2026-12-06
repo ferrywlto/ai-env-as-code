@@ -843,7 +843,8 @@ public static class AecApplication
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Init guides local harness setup for an existing repository and prepares missing targets for review.
+            Init guides local harness setup from an empty directory or an existing AEC data repository.
+            Review and approve first-time setup before AEC commits and applies instructions.
             """;
 
         output.WriteLine(usage.ReplaceLineEndings(output.NewLine));

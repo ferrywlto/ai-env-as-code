@@ -17,7 +17,7 @@ internal static class EnrolledApplyPreflight
                      (AecIdentifiers.Copilot, copilotHome, "copilot-instructions.md")
                  })
         {
-            var preview = ReadProvider(repository, provider, home, fileName);
+            var preview = ReadProvider(repository, commit, provider, home, fileName);
             if (preview is null)
             {
                 continue;
@@ -32,7 +32,7 @@ internal static class EnrolledApplyPreflight
     }
 
     private static PortableApplyPreview? ReadProvider(
-        string repository, string provider, string home, string fileName)
+        string repository, string commit, string provider, string home, string fileName)
     {
         try
         {
@@ -45,10 +45,22 @@ internal static class EnrolledApplyPreflight
                 return null;
             }
 
-            var bound = provider == AecIdentifiers.Codex
-                ? AecInstructionBlock.ReadRepositoryBinding(runtime) is not null
-                : CopilotInstructionBlock.ReadManagedBinding(runtime) is not null;
-            return bound ? PortableApplyPreview.Create(repository, provider, home) : null;
+            var binding = provider == AecIdentifiers.Codex
+                ? AecInstructionBlock.ReadRepositoryBinding(runtime)?.Repository
+                : CopilotInstructionBlock.ReadManagedBinding(runtime)?.Repository;
+            if (binding is null)
+            {
+                return null;
+            }
+
+            if (!AecInstructionBlock.RepositoryPathsEqual(binding, repository) &&
+                GuidedInitializationHistory.IsGuidedRepository(repository, commit) &&
+                !CommittedTargetValidator.IsEnrolled(repository, commit, RenderCommand.CurrentPlatform(), provider))
+            {
+                return null;
+            }
+
+            return PortableApplyPreview.Create(repository, provider, home);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                                           InvalidOperationException or InvalidDataException or ArgumentException)
