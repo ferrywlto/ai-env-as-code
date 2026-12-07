@@ -1,8 +1,26 @@
 # Build, test, and run
 
 Use these commands from the engine repository root unless stated otherwise.
-You need the .NET 10 SDK. The integration tests also require Git. See the
-[command reference](reference.md).
+See the [command reference](reference.md) for AEC usage.
+
+### Build prerequisites
+
+On every build platform, install [Git](https://git-scm.com/install/) and make
+`git` available on `PATH`. AEC invokes Git for data repository operations, and
+the integration tests use it too. Install the
+[.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for
+your machine's architecture. Run `git --version` and `dotnet --list-sdks`
+to confirm that the tools are available and that a 10.0 SDK is installed.
+
+[GitHub CLI (`gh`)](https://docs.github.com/en/github-cli/github-cli/about-github-cli#installing-github-cli)
+is optional for GitHub operations such as running and inspecting GitHub Actions
+workflows. AEC uses the separate `git` executable.
+
+| Platform | Native build prerequisites |
+|---|---|
+| macOS ARM64 | Install the [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`. A full Xcode installation also provides these tools. |
+| Ubuntu Linux ARM64 | Install the native compiler and development headers on Ubuntu 24.04 with `sudo apt-get install clang zlib1g-dev`. |
+| Windows x64 | Run the build and install scripts in [x64 PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows) (`pwsh`). Install the standalone [Visual Studio Build Tools](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=visualstudio#desktop-development-with-c) with the **Desktop development with C++** workload. Keep its default components selected and verify that the MSVC x64/x86 tools and a Windows SDK are included. |
 
 ### Test strategy and expected duration
 
@@ -147,7 +165,7 @@ dotnet run --project src/Aec/Aec.csproj -- codex apply \
 
 ### Build and install in one step
 
-Run the helper for your platform after installing the build prerequisites below.
+Run the helper for your platform after installing the [build prerequisites](#build-prerequisites).
 It runs the existing build script, then runs the installer if the build succeeds.
 Omit the optional directory argument to use the installer’s default destination.
 
@@ -159,9 +177,10 @@ Omit the optional directory argument to use the installer’s default destinatio
 
 ### Experimental Native AOT build on Windows x64
 
-Windows builds are experimental; real Windows Codex use remains unverified.
-Install the .NET 10 SDK and Visual Studio 2022 or later with the Desktop
-development with C++ workload, then run in PowerShell:
+Windows builds are experimental. The [local harness verification](reference.md#local-harness-verification)
+table records the scope of hands-on checks. After installing the
+[build prerequisites](#build-prerequisites), run the build script in x64
+PowerShell 7:
 
 ```powershell
 ./scripts/build-win-x64.ps1
@@ -228,16 +247,16 @@ instructions, settings, unrelated skills, and Git data are preserved.
 
 ### Experimental Native AOT build on Ubuntu Linux ARM64
 
-On an ARM64 Ubuntu 24.04 machine, install Git, the .NET 10 SDK, `clang`, and
-`zlib1g-dev`. Ubuntu installs the native build prerequisites with
-`sudo apt-get install clang zlib1g-dev`. Then run from any directory:
+On ARM64 Ubuntu 24.04, install the [build prerequisites](#build-prerequisites),
+then run the build script from any directory:
 
 ```sh
 /absolute/path/to/ai-env-as-code/scripts/build-linux-arm64.sh
 ```
 
-The build writes `artifacts/aec-linux-arm64/aec`. Real Linux Codex use remains
-unverified.
+The build writes `artifacts/aec-linux-arm64/aec`. Ferry reported verifying
+AEC 3.2 with Codex and GitHub Copilot CLI on Linux ARM64. See the
+[local harness verification](reference.md#local-harness-verification) table.
 
 <details>
 <summary>Linux build and verification evidence</summary>
@@ -289,13 +308,12 @@ remove the enrolled AEC skills before deleting the installed binary and helper:
 The helper verifies its own generated path and the installed executable digest.
 Set `COPILOT_HOME` to select a custom Copilot home. The helper preserves runtime
 instructions, settings, unrelated skills, and Git data. A skill removal error
-leaves the executable and helper in place. A real Linux Codex harness remains
-unverified.
+leaves the executable and helper in place.
 
 ### Native AOT on Apple-silicon macOS
 
-Apple-silicon macOS is the platform verified with real Codex use. Building
-requires Git, the .NET 10 SDK, and Xcode Command Line Tools:
+On Apple-silicon macOS, install the [build prerequisites](#build-prerequisites),
+then run the build script:
 
 ```bash
 ./scripts/build-osx-arm64.sh
@@ -325,9 +343,9 @@ See [the verification boundary](architecture.md#platform-lifecycle-verification-
 The Git-heavy migration rehearsal runs separately with a two-minute hang guard;
 smaller focused tests retain 30 seconds. A watchdog abort is not a passing run
 or proof of a product deadlock.
-The workflow never reads the personal AEC data repository. Codex on macOS is
-marked ✓ because it has also been exercised with the real local harness, not
-merely because CI exists.
+The workflow never reads the personal AEC data repository. Hands-on macOS
+checks are recorded in the [local harness verification](reference.md#local-harness-verification)
+table.
 
 </details>
 

@@ -5,7 +5,8 @@
 - [x] **Refresh the AEC 3.2 documentation and landing page.**
   [#37](https://github.com/ferrywlto/ai-env-as-code/issues/37) covers the
   install and apply workflow, personal skill commands, and platform verification.
-  Ferry approved the documentation.
+  Ferry approved the initial documentation. The follow-up documents build
+  prerequisites and Ferry’s verification of both harnesses on Linux ARM64.
 - [x] **Apply committed instructions when guided init completes.**
   [#51](https://github.com/ferrywlto/ai-env-as-code/issues/51) uses the shared
   apply workflow after existing-repository setup finishes. On macOS ARM64,
@@ -47,8 +48,8 @@
 - [x] **Apply committed instructions across enrolled providers.**
   [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35) merged in
   [PR #36](https://github.com/ferrywlto/ai-env-as-code/pull/36). Ferry verified
-  3.2 with both local harnesses on two Macs. Linux ARM64 and Windows x64 passed
-  automated smoke checks.
+  3.2 with both local harnesses on two Macs and on Linux ARM64. Linux ARM64
+  and Windows x64 passed automated smoke checks.
 - [x] **Land the provider-first CLI.** #26 and #27 merged in
   [PR #30](https://github.com/ferrywlto/ai-env-as-code/pull/30).
 - [x] **Back up and apply personal skills in bulk.**

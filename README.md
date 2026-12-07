@@ -118,10 +118,25 @@ harness sessions and pause other writers throughout migration. Review the
 [migration guide](docs/migration.md#interactive-migration-command) and
 rehearse with disposable copies before live use.
 
+## Build prerequisites
+
+On each platform, install Git and the .NET 10 SDK and make `git` and `dotnet`
+available on `PATH`. GitHub CLI (`gh`) is optional for GitHub operations
+such as running or viewing Actions workflows.
+
+| Platform | Additional build prerequisites |
+|---|---|
+| macOS ARM64 | Xcode Command Line Tools (`xcode-select --install`) |
+| Ubuntu Linux ARM64 | `clang` and `zlib1g-dev` (`sudo apt-get install clang zlib1g-dev`) |
+| Windows x64 | x64 PowerShell 7 and standalone Visual Studio Build Tools with the **Desktop development with C++** workload, MSVC x64/x86 tools, and a Windows SDK |
+
+See the [build prerequisites guide](docs/development.md#build-prerequisites)
+for installation details.
+
 ## Start on Apple-silicon macOS
 
-You need Git, the .NET 10 SDK, and Xcode Command Line Tools to build. From this
-repository, build and install the self-contained executable for your user:
+From this repository, build and install the self-contained executable for
+your user:
 
 ```sh
 ./scripts/build-and-install-osx-arm64.sh
@@ -152,7 +167,7 @@ Run the helper for your platform from the source checkout, then run
 | Platform | Build and install |
 |---|---|
 | Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` |
-| Windows x64 (PowerShell) | `./scripts/build-and-install-win-x64.ps1` |
+| Windows x64 (PowerShell 7) | `./scripts/build-and-install-win-x64.ps1` |
 
 See the [build guide](docs/development.md) for platform prerequisites and
 custom install locations.
@@ -161,13 +176,13 @@ custom install locations.
 
 | Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | ✓ User-verified instructions | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
-| GitHub Copilot CLI | ✓ User-verified instructions | ⚠ Not real-harness verified | ⚠ Not real-harness verified |
+| Codex | ✓ User-verified on two Macs | ⚠ Automated smoke coverage only | ✓ User-verified |
+| GitHub Copilot CLI | ✓ User-verified on two Macs | ⚠ Automated smoke coverage only | ✓ User-verified |
 | Claude and Gemini | ⚠ Not implemented | ⚠ Not implemented | ⚠ Not implemented |
 
-Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs.
-Linux ARM64 and Windows x64 passed automated native build, install, and
-lifecycle smoke checks. See the [verification details](docs/reference.md#local-harness-verification)
+Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs and on
+Linux ARM64. Linux ARM64 and Windows x64 also passed automated native build,
+install, and lifecycle smoke checks. See the [verification details](docs/reference.md#local-harness-verification)
 and [3.2 smoke results](https://github.com/ferrywlto/ai-env-as-code/issues/35).
 
 ## Product roadmap

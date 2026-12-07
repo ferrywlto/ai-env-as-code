@@ -286,13 +286,13 @@ below.
 
 | Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | AEC 3.2 user-verified on two Macs | No hands-on verification recorded | No hands-on verification recorded |
-| GitHub Copilot CLI | AEC 3.2 user-verified on two Macs | No hands-on verification recorded | No hands-on verification recorded |
+| Codex | AEC 3.2 user-verified on two Macs | Automated smoke coverage only | AEC 3.2 user-verified |
+| GitHub Copilot CLI | AEC 3.2 user-verified on two Macs | Automated smoke coverage only | AEC 3.2 user-verified |
 | Claude and Gemini | Not implemented | Not implemented | Not implemented |
 
-Ferry reported verifying AEC 3.2 with both Codex and GitHub Copilot CLI on two
-different Macs. The earlier managed-instruction check is recorded in
-[#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
+Ferry reported verifying AEC 3.2 with both Codex and GitHub Copilot CLI on
+two Macs and on Linux ARM64. The earlier macOS managed-instruction check is
+recorded in [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
 
 The AEC 3.2 [Windows x64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241143710)
 and [Linux ARM64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241132977)
@@ -1158,6 +1158,9 @@ managed instructions or project documentation instead.
 
 ## Build, test, and run
 
+Install Git, the .NET 10 SDK, and the
+[build prerequisites for your platform](development.md#build-prerequisites).
+GitHub CLI (`gh`) is optional for GitHub work such as managing Actions runs.
 From the engine checkout, run the helper for your platform, then run
 `aec version` to check the installed executable.
 
@@ -1165,7 +1168,7 @@ From the engine checkout, run the helper for your platform, then run
 |---|---|
 | Apple-silicon macOS | `./scripts/build-and-install-osx-arm64.sh` |
 | Ubuntu Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` |
-| Windows x64 (PowerShell) | `.\scripts\build-and-install-win-x64.ps1` |
+| Windows x64 (PowerShell 7) | `.\scripts\build-and-install-win-x64.ps1` |
 
 Each helper builds the Native AOT executable before running its platform
 installer. See the [build and test guide](development.md) for prerequisites,
