@@ -109,10 +109,9 @@
         </div>
         <p>
           Install Git and the .NET 10 SDK on every platform and make them
-          available on <code>PATH</code>. GitHub CLI (<code>gh</code>) is
-          optional for GitHub Actions. Install your
-          platform’s build prerequisites, then run the helper from the cloned
-          source repository root.
+          available on <code>PATH</code>. Install your platform’s build
+          prerequisites, then run the helper from the cloned source repository
+          root.
         </p>
         <ul>
           <li>
@@ -129,6 +128,9 @@
             <strong>Windows x64</strong>. Install x64 PowerShell 7 and standalone
             Visual Studio Build Tools with the Desktop development with C++
             workload, the MSVC x64/x86 build tools, and a Windows SDK.
+            Use GitHub CLI (<code>gh</code>) to clone the source with automatic
+            line-ending conversion disabled.
+            <code>gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false</code>.
             In PowerShell 7, run <code>./scripts/<wbr>build-and-install-<wbr>win-x64.ps1</code>.
           </li>
         </ul>

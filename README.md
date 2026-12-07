@@ -121,8 +121,8 @@ rehearse with disposable copies before live use.
 ## Build prerequisites
 
 On each platform, install Git and the .NET 10 SDK and make `git` and `dotnet`
-available on `PATH`. GitHub CLI (`gh`) is optional for GitHub operations
-such as running or viewing Actions workflows.
+available on `PATH`. Use GitHub CLI (`gh`) for the Windows clone command
+below or for GitHub operations such as running or viewing Actions workflows.
 
 | Platform | Additional build prerequisites |
 |---|---|
@@ -160,6 +160,13 @@ the same repository. When using a custom-home flag, pass the same `--repo`
 checkout for both harnesses.
 
 ## Build and install on Linux or Windows
+
+On Windows, clone the AEC source repository with automatic line-ending
+conversion disabled.
+
+```powershell
+gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false
+```
 
 Run the helper for your platform from the source checkout, then run
 `aec version` to confirm the installed executable.

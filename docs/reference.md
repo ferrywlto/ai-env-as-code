@@ -192,8 +192,10 @@ Use the migration sequence above to publish a committed enrolled target from A.
 Git may use any host; AEC does not perform the transport. On another machine:
 
 1. Clone the selected data repository to its chosen absolute path, preserving
-   committed bytes: `git clone --config core.autocrlf=false REMOTE ABSOLUTE_PATH`.
-   This sets local configuration **before checkout**; a source repository's local
+   committed bytes. Use `git clone --config core.autocrlf=false REMOTE ABSOLUTE_PATH`.
+   With GitHub CLI, use
+   `gh repo clone OWNER/REPO ABSOLUTE_PATH -- --config core.autocrlf=false`.
+   The setting takes effect **before checkout**. A source repository's local
    config does not travel with a clone. AEC rejects newline/filter transformations
    even when `git status` reports clean. Do not enable content-changing checkout
    filters for managed files. For an existing converted checkout, preserve any
@@ -1160,7 +1162,8 @@ managed instructions or project documentation instead.
 
 Install Git, the .NET 10 SDK, and the
 [build prerequisites for your platform](development.md#build-prerequisites).
-GitHub CLI (`gh`) is optional for GitHub work such as managing Actions runs.
+Use GitHub CLI (`gh`) for the [Windows clone command](development.md#clone-on-windows)
+or for optional GitHub operations such as managing Actions runs.
 From the engine checkout, run the helper for your platform, then run
 `aec version` to check the installed executable.
 

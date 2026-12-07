@@ -13,14 +13,34 @@ your machine's architecture. Run `git --version` and `dotnet --list-sdks`
 to confirm that the tools are available and that a 10.0 SDK is installed.
 
 [GitHub CLI (`gh`)](https://docs.github.com/en/github-cli/github-cli/about-github-cli#installing-github-cli)
-is optional for GitHub operations such as running and inspecting GitHub Actions
-workflows. AEC uses the separate `git` executable.
+runs the Windows clone command below and is also useful for optional GitHub
+operations such as inspecting Actions runs. AEC uses the separate `git`
+executable.
 
 | Platform | Native build prerequisites |
 |---|---|
 | macOS ARM64 | Install the [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`. A full Xcode installation also provides these tools. |
 | Ubuntu Linux ARM64 | Install the native compiler and development headers on Ubuntu 24.04 with `sudo apt-get install clang zlib1g-dev`. |
 | Windows x64 | Run the build and install scripts in [x64 PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows) (`pwsh`). Install the standalone [Visual Studio Build Tools](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=visualstudio#desktop-development-with-c) with the **Desktop development with C++** workload. Keep its default components selected and verify that the MSVC x64/x86 tools and a Windows SDK are included. |
+
+### Clone on Windows
+
+Clone the AEC source repository with automatic line-ending conversion
+disabled.
+
+```powershell
+gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false
+```
+
+Use the same flag when cloning a GitHub-hosted AEC data repository on Windows.
+Replace `OWNER/REPO` with the repository name.
+
+```powershell
+gh repo clone OWNER/REPO -- --config core.autocrlf=false
+```
+
+GitHub CLI forwards the arguments after `--` to Git. Git saves the setting in
+the new repository before the first checkout.
 
 ### Test strategy and expected duration
 
@@ -179,7 +199,8 @@ Omit the optional directory argument to use the installer’s default destinatio
 
 Windows builds are experimental. The [local harness verification](reference.md#local-harness-verification)
 table records the scope of hands-on checks. After installing the
-[build prerequisites](#build-prerequisites), run the build script in x64
+[build prerequisites](#build-prerequisites) and
+[cloning on Windows](#clone-on-windows), run the build script in x64
 PowerShell 7:
 
 ```powershell
