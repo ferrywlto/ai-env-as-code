@@ -3,12 +3,17 @@ namespace Aec;
 internal static class EnrolledApplyPreflight
 {
     public static IReadOnlyList<PortableApplyPreview> Read(
-        string repository, string codexHome, string copilotHome)
+        string repository, string codexHome, string copilotHome,
+        IReadOnlyCollection<string>? selectedProviders = null, string? expectedCommit = null)
     {
         AecApplication.EnsureNoLinksInExistingPath(repository, "Repository path");
         AecApplication.EnsureRealDirectory(repository, "Repository");
         GitRepository.ValidateRepositoryRoot(repository);
         var commit = GitRepository.ResolveHeadCommit(repository);
+        if (expectedCommit is not null)
+        {
+            RequireSameCommit(expectedCommit, commit);
+        }
 
         var previews = new List<PortableApplyPreview>(2);
         foreach (var (provider, home, fileName) in new[]
@@ -17,7 +22,13 @@ internal static class EnrolledApplyPreflight
                      (AecIdentifiers.Copilot, copilotHome, "copilot-instructions.md")
                  })
         {
-            var preview = ReadProvider(repository, provider, home, fileName);
+            if (selectedProviders is not null && !selectedProviders.Contains(provider))
+            {
+                continue;
+            }
+
+            var preview = ReadProvider(repository, commit, provider, home, fileName,
+                required: selectedProviders is not null);
             if (preview is null)
             {
                 continue;
@@ -32,10 +43,15 @@ internal static class EnrolledApplyPreflight
     }
 
     private static PortableApplyPreview? ReadProvider(
-        string repository, string provider, string home, string fileName)
+        string repository, string commit, string provider, string home, string fileName, bool required)
     {
         try
         {
+            if (required)
+            {
+                return PortableApplyPreview.Create(repository, provider, home);
+            }
+
             AecApplication.EnsureNoLinksInExistingPath(home, $"{provider} home path");
             RuntimePathGuard.EnsureRuntimeOutsideRepository(repository, home, fileName, $"{provider} runtime target");
             var runtime = AecApplication.ReadOptionalTextFile(
@@ -45,10 +61,22 @@ internal static class EnrolledApplyPreflight
                 return null;
             }
 
-            var bound = provider == AecIdentifiers.Codex
-                ? AecInstructionBlock.ReadRepositoryBinding(runtime) is not null
-                : CopilotInstructionBlock.ReadManagedBinding(runtime) is not null;
-            return bound ? PortableApplyPreview.Create(repository, provider, home) : null;
+            var binding = provider == AecIdentifiers.Codex
+                ? AecInstructionBlock.ReadRepositoryBinding(runtime)?.Repository
+                : CopilotInstructionBlock.ReadManagedBinding(runtime)?.Repository;
+            if (binding is null)
+            {
+                return null;
+            }
+
+            if (!AecInstructionBlock.RepositoryPathsEqual(binding, repository) &&
+                GuidedInitializationHistory.IsGuidedRepository(repository, commit) &&
+                !CommittedTargetValidator.IsEnrolled(repository, commit, RenderCommand.CurrentPlatform(), provider))
+            {
+                return null;
+            }
+
+            return PortableApplyPreview.Create(repository, provider, home);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                                           InvalidOperationException or InvalidDataException or ArgumentException)

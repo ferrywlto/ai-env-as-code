@@ -389,10 +389,9 @@ public sealed class ChatGptInitTests
               aec upgrade
               aec skills (backup | apply | audit) --repo ABSOLUTE_PATH
               aec render --repo ABSOLUTE_PATH
+              aec init --repo ABSOLUTE_PATH
+              aec apply --repo ABSOLUTE_PATH
               aec migrate VERSION --repo ABSOLUTE_PATH
-              aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
-              aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change | --enroll-shared]
-              aec chatgpt init --repo ABSOLUTE_PATH
               aec codex (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec copilot (status | backup | apply) --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
               aec codex install [--home ABSOLUTE_PATH]
@@ -409,7 +408,9 @@ public sealed class ChatGptInitTests
               shared: every enrolled harness
               platform: local paths or OS rules
               provider: one harness's mechanics
-            Review and commit authored sources before --enroll-shared; it does not deploy.
+            Init guides local harness setup from an empty directory or an existing AEC data repository.
+            Completed setup applies committed instructions to the attached harnesses.
+            Review and approve first-time setup before AEC commits and applies instructions.
             """;
 
         Assert.Equal(0, result.ExitCode);

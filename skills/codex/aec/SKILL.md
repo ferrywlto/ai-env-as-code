@@ -85,15 +85,17 @@ Propose the source of each rule for review: shared across enrolled harnesses,
 platform-specific paths/OS policy, or Codex-only overlay. Never infer a split
 from an existing `AGENTS.md`.
 
-After all three authored sources are reviewed and committed, enroll Codex on
-the current platform only with authorization:
+After reviewing and committing the shared instructions, Codex overlay, and any
+existing platform policy, enroll Codex on the current platform with authorization:
 
 ```text
 aec codex init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
 ```
 
-Enrollment creates only the portable target: no runtime write, commit, or
-push. Review it before a separate commit. For later approved source changes,
+Enrollment prepares the portable target and can create an empty policy on a
+platform with no committed policy history. It performs no runtime write,
+staging, commit, or push. Review the generated files before a separate commit.
+For later approved source changes,
 show affected targets, run `aec render --repo ABSOLUTE_PATH`, then review and
 separately approve the source/target commit. `render` does not touch runtime
 or Git history. Codex `status`, `backup`, and `apply` now require the enrolled
@@ -138,7 +140,14 @@ remain intact.
 
 ## Initialize or attach
 
-Ordinary Codex initialization:
+For normal machine setup, use `aec init --repo ABSOLUTE_PATH`. When setup
+completes, guided init applies committed targets to the attached harnesses.
+Obtain the user's deployment approval before running or resuming guided init.
+Obtain approval before answering any enrollment or path confirmation prompt.
+If setup pauses, review the listed files and obtain approval for any setup
+commit before continuing.
+
+For targeted Codex setup:
 
 ```text
 aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
@@ -159,19 +168,14 @@ the skill and applies committed `AGENTS.md` and personality, even if either
 runtime file is missing. It neither backs up runtime nor commits. A legacy
 repository lacking committed canonical config stops; do not invent a value.
 
-If the committed Codex `AGENTS.md` records a different repository path, show
-both paths and ask for explicit confirmation before any mutation. Only then run:
-
-```text
-aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] --force-path-change
-```
+If ordinary Codex init prompts about a different recorded repository path,
+show both paths and obtain explicit user confirmation before supplying `yes`.
 
 This installs the skill and binds only the local runtime AEC block to the
 selected repository path while applying the committed Codex instructions and
 personality. It leaves canonical bytes and Git `HEAD` unchanged. A later init
-on the already-bound checkout needs no flag and leaves runtime unchanged;
-use `aec codex status` and `aec codex apply` for drift. Never use the flag for a
-fresh/partial repository, ChatGPT provider init, or `apply`.
+on the already-bound checkout skips confirmation and leaves runtime unchanged.
+Use `aec codex status` and `aec codex apply` for drift.
 For implicit homes, init stops if the other harness is bound to a different
 checkout; the flag cannot override that conflict. Explicit custom-home flags
 remain available but are outside this cross-harness check.
@@ -190,7 +194,7 @@ confirmed ordinary-init flow first.
 Local Copilot CLI initialization:
 
 ```text
-aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
@@ -199,8 +203,9 @@ Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
 `config.json`, stage, commit, push, or invoke Copilot. Use the `aec copilot`
 group for Copilot lifecycle commands.
 For a pulled checkout whose committed Copilot source records another machine's
-path, ask before using `--force-path-change`; confirmed init changes only the
-local runtime binding, not Git history. A conflicting implicit Codex checkout
+path, obtain explicit user confirmation before supplying `yes` to init.
+Confirmed init changes the local runtime binding and keeps Git history intact.
+A conflicting implicit Codex checkout
 still stops.
 
 ## Back up runtime to Git

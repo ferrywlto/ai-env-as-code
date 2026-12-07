@@ -82,6 +82,27 @@ public sealed class EnrolledApplyTests
         Assert.Contains(externalEdit, File.ReadAllText(layout.Runtime("copilot")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void GuidedInitReportsFailureWhenAutomaticApplyCannotFinish()
+    {
+        using var layout = new MigrationPortableCapturePreviewTests.Layout("codex", "copilot");
+        const string externalEdit = "Copilot changed after preflight.";
+        using var output = new ObservedOutput(line =>
+        {
+            if (line == "codex: unchanged")
+            {
+                layout.EditRuntime("copilot", "Shared approval.", externalEdit);
+            }
+        });
+        using var error = new StringWriter();
+
+        var exitCode = AecApplication.Run(["init", "--repo", layout.Repository], output, error);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("copilot apply failed", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains(externalEdit, File.ReadAllText(layout.Runtime("copilot")), StringComparison.Ordinal);
+    }
+
     private static string Lines(params string[] lines) =>
         string.Join(Environment.NewLine, lines) + Environment.NewLine;
 

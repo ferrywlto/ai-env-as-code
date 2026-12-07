@@ -3,6 +3,559 @@ namespace Aec.Tests;
 [Collection(ProcessStateTestGroup.Name)]
 public sealed class SharedEnrollmentTests
 {
+    [Theory]
+    [InlineData(true, false, "yes\n", true, false)]
+    [InlineData(false, true, "yes\n", false, true)]
+    [InlineData(true, true, "yes\nyes\n", true, true)]
+    [InlineData(true, true, "yes\nno\n", true, false)]
+    [InlineData(true, true, "no\nyes\n", false, true)]
+    public void GuidedInitPreparesOnlySelectedHarnessesFromAnEmptyRepository(
+        bool hasCodex, bool hasCopilot, string input, bool selectsCodex, bool selectsCopilot)
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false, createCodexHome: hasCodex);
+        const string codexInstructions = "Personal Codex instructions.\n";
+        const string copilotInstructions = "Personal Copilot instructions.\n";
+        if (hasCodex)
+            File.WriteAllText(layout.CodexRuntime, codexInstructions);
+        if (hasCopilot)
+        {
+            Directory.CreateDirectory(layout.CopilotHome);
+            File.WriteAllText(layout.CopilotRuntime, copilotInstructions);
+        }
+
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, input);
+
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        Assert.Equal(hasCodex, prepared.Output.Contains("codex: enroll this harness", StringComparison.Ordinal));
+        Assert.Equal(hasCopilot, prepared.Output.Contains("copilot: enroll this harness", StringComparison.Ordinal));
+        Assert.Contains("Setup paused for review", prepared.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(layout.SharedSource));
+        Assert.True(File.Exists(layout.PlatformSource));
+        AssertUncommittedGuidedSetup(layout.Repository);
+
+        AssertHarnessDraft("codex", AecApplication.SourceRelativePath, layout.CodexHome,
+            layout.CodexRuntime, codexInstructions, hasCodex, selectsCodex);
+        AssertHarnessDraft("copilot", AecApplication.CopilotSourceRelativePath, layout.CopilotHome,
+            layout.CopilotRuntime, copilotInstructions, hasCopilot, selectsCopilot);
+        Assert.Equal(selectsCodex, File.Exists(Path.Combine(layout.Repository, AecApplication.ConfigSourceRelativePath)));
+
+        void AssertHarnessDraft(string provider, string baseline, string home, string runtime,
+            string instructions, bool installed, bool selected)
+        {
+            var baselinePath = Path.Combine(layout.Repository, baseline);
+            var overlay = Path.Combine(layout.Repository, "environment", "providers", provider, "overlay.md");
+            Assert.Equal(selected, File.Exists(baselinePath));
+            Assert.Equal(selected, File.Exists(overlay));
+            Assert.Equal(selected, File.Exists(layout.TargetPath(provider)));
+            if (selected)
+            {
+                Assert.Contains(instructions, File.ReadAllText(baselinePath), StringComparison.Ordinal);
+                Assert.Contains(layout.TargetRelativePath(provider), prepared.Output, StringComparison.Ordinal);
+                var target = File.ReadAllText(layout.TargetPath(provider));
+                var sections = InstructionSections.Parse(target, hasPlatform: true, hasProvider: true);
+                Assert.Empty(sections.Shared);
+                Assert.Equal(string.Empty, sections.Platform);
+                Assert.Equal(string.Empty, sections.Provider);
+            }
+
+            Assert.Equal(installed, Directory.Exists(home));
+            if (installed)
+            {
+                Assert.Equal(runtime, Assert.Single(Directory.EnumerateFileSystemEntries(home)));
+                Assert.Equal(instructions, File.ReadAllText(runtime));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("no\nno\n", 0)]
+    [InlineData("yes\n", 1)]
+    public void GuidedInitLeavesAnEmptyRepositoryUnchangedWithoutCompleteConsent(string input, int exitCode)
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        Directory.CreateDirectory(layout.CopilotHome);
+
+        var result = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, input);
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Contains("codex: enroll this harness", result.Output, StringComparison.Ordinal);
+        Assert.Contains("copilot: enroll this harness", result.Output, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.Repository));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.CodexHome));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.CopilotHome));
+    }
+
+    [Fact]
+    public void GuidedInitResumesEmptyRepositoryReviewWithoutOverwritingAuthorEdits()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        var baseline = Path.Combine(layout.Repository, AecApplication.SourceRelativePath);
+        var baselineBefore = File.ReadAllBytes(baseline);
+        const string authoredInstructions = "Shared instructions written during review.\n";
+        File.WriteAllText(layout.SharedSource, authoredInstructions);
+
+        var retry = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+
+        Assert.True(retry.ExitCode == 0, retry.Error);
+        Assert.Contains("Setup paused for review", retry.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("enroll this harness", retry.Output, StringComparison.Ordinal);
+        Assert.Equal(authoredInstructions, File.ReadAllText(layout.SharedSource));
+        Assert.Equal(baselineBefore, File.ReadAllBytes(baseline));
+        AssertUncommittedGuidedSetup(layout.Repository);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.CodexHome));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void GuidedInitCommitsAndAppliesReviewedDraftsOnce(bool codex, bool copilot)
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false, createCodexHome: codex);
+        if (copilot)
+        {
+            Directory.CreateDirectory(layout.CopilotHome);
+        }
+
+        var consent = codex && copilot ? "yes\nyes\n" : "yes\n";
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, consent);
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+
+        const string shared = "Reviewed shared instructions.\n";
+        const string policy = "Reviewed platform policy.\n";
+        const string codexOverlay = "Reviewed Codex overlay.\n";
+        const string copilotOverlay = "Reviewed Copilot overlay.\n";
+        File.WriteAllText(layout.SharedSource, shared);
+        File.WriteAllText(layout.PlatformSource, policy);
+        if (codex)
+        {
+            File.WriteAllText(layout.OverlayPath("codex"), codexOverlay);
+        }
+        if (copilot)
+        {
+            File.WriteAllText(layout.OverlayPath("copilot"), copilotOverlay);
+        }
+
+        var review = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+        Assert.True(review.ExitCode == 0, review.Error);
+        AssertUncommittedGuidedSetup(layout.Repository);
+        if (codex)
+        {
+            Assert.Contains(layout.TargetRelativePath("codex"), review.Output, StringComparison.Ordinal);
+            Assert.Equal(InstructionSections.Render(shared, policy, codexOverlay),
+                File.ReadAllText(layout.TargetPath("codex")));
+        }
+        if (copilot)
+        {
+            Assert.Contains(layout.TargetRelativePath("copilot"), review.Output, StringComparison.Ordinal);
+            Assert.Equal(InstructionSections.Render(shared, policy, copilotOverlay),
+                File.ReadAllText(layout.TargetPath("copilot")));
+        }
+
+        _ = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\n");
+        AssertUncommittedGuidedSetup(layout.Repository);
+        Assert.False(File.Exists(layout.CodexRuntime));
+        Assert.False(File.Exists(layout.CopilotRuntime));
+
+        var approved = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(approved.ExitCode == 0, approved.Error);
+        var head = layout.Head();
+        var count = TestGit.Run(layout.Repository, "rev-list", "--count", "HEAD");
+        Assert.True(count.ExitCode == 0, count.Error);
+        Assert.Equal("1", count.Output.Trim());
+        Assert.Empty(TestGit.Run(layout.Repository, "status", "--porcelain").Output);
+        Assert.Empty(TestGit.Run(layout.Repository, "remote").Output);
+        AssertDeployment("codex", codex, layout.CodexHome, layout.CodexRuntime, codexOverlay);
+        AssertDeployment("copilot", copilot, layout.CopilotHome, layout.CopilotRuntime, copilotOverlay);
+
+        var repeat = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+        Assert.True(repeat.ExitCode == 0, repeat.Error);
+        var apply = RunWithHarnessHomes(layout.CodexHome, layout.CopilotHome, "",
+            "apply", "--repo", layout.Repository);
+        Assert.True(apply.ExitCode == 0, apply.Error);
+        Assert.Contains(codex ? "codex: unchanged" : "codex: skipped", apply.Output, StringComparison.Ordinal);
+        Assert.Contains(copilot ? "copilot: unchanged" : "copilot: skipped", apply.Output, StringComparison.Ordinal);
+        Assert.Equal(head, layout.Head());
+        Assert.Empty(TestGit.Run(layout.Repository, "status", "--porcelain").Output);
+
+        void AssertDeployment(string provider, bool selected, string home, string runtime, string overlay)
+        {
+            Assert.Equal(selected, File.Exists(runtime));
+            Assert.Equal(selected, File.Exists(Path.Combine(home, "skills", "aec", "SKILL.md")));
+            if (!selected)
+            {
+                return;
+            }
+
+            var instructions = File.ReadAllText(runtime);
+            Assert.Contains(shared, instructions, StringComparison.Ordinal);
+            Assert.Contains(policy, instructions, StringComparison.Ordinal);
+            Assert.Contains(overlay, instructions, StringComparison.Ordinal);
+            var status = TestApplication.Run(provider, "status", "--repo", layout.Repository, "--home", home);
+            Assert.True(status.ExitCode == 0, status.Error);
+            Assert.Contains("in_sync", status.Output, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("codex", false)]
+    [InlineData("copilot", false)]
+    [InlineData("codex", true)]
+    [InlineData("copilot", true)]
+    public void GuidedInitPreservesLiveEditsMadeAfterDraftCreation(string provider, bool legacyDraft)
+    {
+        var codex = provider == "codex";
+        using var layout = new EnrollmentLayout(seedHistory: false, createCodexHome: codex);
+        if (!codex)
+        {
+            Directory.CreateDirectory(layout.CopilotHome);
+        }
+
+        var runtime = codex ? layout.CodexRuntime : layout.CopilotRuntime;
+        var baseline = Path.Combine(layout.Repository,
+            codex ? AecApplication.SourceRelativePath : AecApplication.CopilotSourceRelativePath);
+        const string original = "Existing instructions.\n";
+        const string edited = original + "Edited during review.\n";
+        File.WriteAllText(runtime, original);
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+        if (legacyDraft)
+        {
+            var marker = TestGit.Run(layout.Repository, "config", "--local", "aec.guidedInitProviders", provider);
+            Assert.True(marker.ExitCode == 0, marker.Error);
+        }
+
+        var capturedBaseline = File.ReadAllBytes(baseline);
+        File.WriteAllText(layout.SharedSource, "Reviewed shared instructions.\n");
+        File.WriteAllText(runtime, edited);
+
+        var stopped = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.Equal(1, stopped.ExitCode);
+        Assert.Contains("changed since", stopped.Error, StringComparison.Ordinal);
+        Assert.Contains(runtime, stopped.Error, StringComparison.Ordinal);
+        AssertUncommittedGuidedSetup(layout.Repository);
+        Assert.Equal(edited, File.ReadAllText(runtime));
+        Assert.Equal(capturedBaseline, File.ReadAllBytes(baseline));
+        Assert.Equal("Reviewed shared instructions.\n", File.ReadAllText(layout.SharedSource));
+
+        File.WriteAllText(runtime, original);
+        var resumed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.True(resumed.ExitCode == 0, resumed.Error);
+        Assert.Contains("Reviewed shared instructions.", File.ReadAllText(runtime), StringComparison.Ordinal);
+        Assert.Equal(capturedBaseline, File.ReadAllBytes(baseline));
+    }
+
+    [Fact]
+    public void GuidedInitAttachesToACloneOfACopilotOnlyBootstrap()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false, createCodexHome: false);
+        Directory.CreateDirectory(layout.CopilotHome);
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        var approved = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(approved.ExitCode == 0, approved.Error);
+
+        var root = Path.GetDirectoryName(layout.Repository)!;
+        var clone = Path.Combine(root, "copilot-clone");
+        var copilotHome = Path.Combine(root, "copilot-clone-home");
+        Directory.CreateDirectory(copilotHome);
+        CloneWithoutConversion(layout.Repository, clone);
+
+        var attached = RunGuided(clone, layout.CodexHome, copilotHome, "yes\n");
+
+        Assert.True(attached.ExitCode == 0, attached.Error);
+        Assert.Contains("copilot: attaching committed target", attached.Output, StringComparison.Ordinal);
+        Assert.Contains(clone, File.ReadAllText(Path.Combine(copilotHome, "copilot-instructions.md")),
+            StringComparison.Ordinal);
+        Assert.Equal(layout.Head(), TestGit.Run(clone, "rev-parse", "HEAD").Output.Trim());
+        Assert.Empty(TestGit.Run(clone, "status", "--porcelain").Output);
+        var apply = RunWithHarnessHomes(layout.CodexHome, copilotHome, "", "apply", "--repo", clone);
+        Assert.Equal(0, apply.ExitCode);
+        Assert.Contains("copilot: unchanged", apply.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuidedInitResumesAfterAttachmentStopsWithoutCreatingAnotherCommit()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        Directory.CreateDirectory(layout.CopilotHome);
+        var skill = Path.Combine(layout.CopilotHome, "skills", "aec", "SKILL.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(skill)!);
+        File.WriteAllText(skill, "Existing custom skill.");
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\nyes\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+
+        var stopped = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.Equal(1, stopped.ExitCode);
+        Assert.Contains("Existing AEC skill conflicts", stopped.Error, StringComparison.Ordinal);
+        var commit = layout.Head();
+        Assert.True(File.Exists(layout.CodexRuntime));
+        File.AppendAllText(layout.CodexRuntime, "Edited after Codex attached.\n");
+        var codex = File.ReadAllBytes(layout.CodexRuntime);
+        Assert.False(File.Exists(layout.CopilotRuntime));
+        Assert.Equal("Existing custom skill.", File.ReadAllText(skill));
+
+        File.Delete(skill);
+        const string pendingInstructions = "Added before retrying setup.\n";
+        File.WriteAllText(layout.CopilotRuntime, pendingInstructions);
+        var changed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+
+        Assert.Equal(1, changed.ExitCode);
+        Assert.Contains("changed since", changed.Error, StringComparison.Ordinal);
+        Assert.Contains(layout.CopilotRuntime, changed.Error, StringComparison.Ordinal);
+        Assert.Equal(commit, layout.Head());
+        Assert.Equal(codex, File.ReadAllBytes(layout.CodexRuntime));
+        Assert.Equal(pendingInstructions, File.ReadAllText(layout.CopilotRuntime));
+
+        File.Delete(layout.CopilotRuntime);
+        var resumed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+
+        Assert.True(resumed.ExitCode == 0, resumed.Error);
+        Assert.Equal(commit, layout.Head());
+        Assert.Equal(codex, File.ReadAllBytes(layout.CodexRuntime));
+        Assert.True(File.Exists(layout.CopilotRuntime));
+    }
+
+    [Fact]
+    public void GuidedInitAndApplyLeaveADeclinedHarnessBoundToItsOtherRepository()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        Directory.CreateDirectory(layout.CopilotHome);
+        var otherRepository = Path.Combine(Path.GetDirectoryName(layout.Repository)!, "other-data");
+        var previous = CopilotInstructionBlock.Merge("Keep these instructions.\n"u8.ToArray(), otherRepository);
+        File.WriteAllBytes(layout.CopilotRuntime, previous);
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\nno\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+
+        var setup = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(setup.ExitCode == 0, setup.Error);
+        var apply = RunWithHarnessHomes(layout.CodexHome, layout.CopilotHome, "",
+            "apply", "--repo", layout.Repository);
+
+        Assert.True(apply.ExitCode == 0, apply.Error);
+        Assert.Contains("codex: unchanged", apply.Output, StringComparison.Ordinal);
+        Assert.Contains("copilot: skipped", apply.Output, StringComparison.Ordinal);
+        Assert.Equal(previous, File.ReadAllBytes(layout.CopilotRuntime));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GuidedInitRejectsAnUnexpectedNonEmptyDirectory(bool hasUnbornGitRepository)
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        if (hasUnbornGitRepository)
+        {
+            var init = TestGit.Run(layout.Repository, "init", "--quiet", "--template=", "--initial-branch=main");
+            Assert.True(init.ExitCode == 0, init.Error);
+        }
+
+        var unexpected = Path.Combine(layout.Repository, "keep.txt");
+        File.WriteAllText(unexpected, "Keep this file.\n");
+
+        var result = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("enroll this harness", result.Output, StringComparison.Ordinal);
+        string[] expectedEntries = hasUnbornGitRepository ? [".git", "keep.txt"] : ["keep.txt"];
+        var entries = Directory.EnumerateFileSystemEntries(layout.Repository)
+            .Select(Path.GetFileName).Order(StringComparer.Ordinal);
+        Assert.Equal(expectedEntries, entries);
+        Assert.Equal("Keep this file.\n", File.ReadAllText(unexpected));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.CodexHome));
+        if (hasUnbornGitRepository)
+            AssertUncommittedGuidedSetup(layout.Repository);
+    }
+
+    private static void AssertUncommittedGuidedSetup(string repository)
+    {
+        var branch = TestGit.Run(repository, "symbolic-ref", "--short", "HEAD");
+        Assert.True(branch.ExitCode == 0, branch.Error);
+        Assert.Equal("main", branch.Output.Trim());
+        Assert.Equal(1, TestGit.Run(repository, "rev-parse", "--verify", "--quiet", "HEAD").ExitCode);
+        var staged = TestGit.Run(repository, "ls-files", "--stage");
+        Assert.True(staged.ExitCode == 0, staged.Error);
+        Assert.Empty(staged.Output);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void GuidedInitAttachesTheInstalledProvidersToAClone(bool codex, bool copilot)
+    {
+        using var layout = new EnrollmentLayout();
+        if (codex)
+        {
+            layout.CommitAuthoredSources("codex");
+            Assert.Equal(0, layout.Enroll("codex").ExitCode);
+            layout.CommitSetupFiles(layout.TargetRelativePath("codex"));
+        }
+        if (copilot)
+        {
+            layout.InitializeCopilot();
+            layout.CommitAuthoredSources("copilot");
+            Assert.Equal(0, layout.Enroll("copilot").ExitCode);
+            layout.CommitSetupFiles(layout.TargetRelativePath("copilot"));
+        }
+
+        var root = Path.GetDirectoryName(layout.Repository)!;
+        var pulled = Path.Combine(root, "pulled");
+        var codexHome = Path.Combine(root, "new-codex");
+        var copilotHome = Path.Combine(root, "new-copilot");
+        CloneWithoutConversion(layout.Repository, pulled);
+        if (codex)
+            Directory.CreateDirectory(codexHome);
+        if (copilot)
+            Directory.CreateDirectory(copilotHome);
+
+        var declined = RunGuided(pulled, codexHome, copilotHome, "no\n");
+        Assert.Equal(1, declined.ExitCode);
+        Assert.Contains("attachment declined", declined.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain(": unchanged", declined.Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(codexHome, "AGENTS.md")));
+        Assert.False(File.Exists(Path.Combine(copilotHome, "copilot-instructions.md")));
+
+        var attached = RunGuided(pulled, codexHome, copilotHome, "yes\nyes\n");
+        Assert.True(attached.ExitCode == 0, attached.Error);
+        Assert.Equal(codex, File.Exists(Path.Combine(codexHome, "skills", "aec", "SKILL.md")));
+        Assert.Equal(copilot, File.Exists(Path.Combine(copilotHome, "skills", "aec", "SKILL.md")));
+        Assert.DoesNotContain("targeted setup", attached.Error, StringComparison.Ordinal);
+        Assert.Equal(layout.Head(), TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim());
+        Assert.Empty(TestGit.Run(pulled, "status", "--porcelain").Output);
+
+        var runtimes = new Dictionary<string, string>();
+        if (codex)
+            runtimes.Add("codex", Path.Combine(codexHome, "AGENTS.md"));
+        if (copilot)
+            runtimes.Add("copilot", Path.Combine(copilotHome, "copilot-instructions.md"));
+        var expected = runtimes.Values.ToDictionary(path => path, File.ReadAllText);
+        foreach (var path in runtimes.Values)
+        {
+            Assert.Contains("Shared approval.", expected[path], StringComparison.Ordinal);
+            File.WriteAllText(path, expected[path].Replace("Shared approval.", "Local runtime edit.",
+                StringComparison.Ordinal));
+        }
+
+        var repeat = RunGuided(pulled, codexHome, copilotHome, "");
+        Assert.True(repeat.ExitCode == 0, repeat.Error);
+        Assert.DoesNotContain("do you want to use", repeat.Output, StringComparison.Ordinal);
+        foreach (var (provider, path) in runtimes)
+        {
+            Assert.Contains($"{provider}: unchanged", attached.Output, StringComparison.Ordinal);
+            Assert.Contains($"{provider}: applied", repeat.Output, StringComparison.Ordinal);
+            Assert.Equal(expected[path], File.ReadAllText(path));
+        }
+    }
+
+    [Fact]
+    public void GuidedInitPreparesMissingPolicyAndTargetAndPreservesTheReviewOnRetry()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("codex", includePlatformPolicy: false);
+        var head = layout.Head();
+
+        var declined = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\n");
+        Assert.Equal(0, declined.ExitCode);
+        Assert.Contains("enrollment skipped", declined.Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.PlatformSource));
+
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        Assert.DoesNotContain("codex: unchanged", prepared.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: applied", prepared.Output, StringComparison.Ordinal);
+        Assert.Equal(0, new FileInfo(layout.PlatformSource).Length);
+        var target = File.ReadAllBytes(layout.TargetPath("codex"));
+        Assert.Equal(head, layout.Head());
+
+        var retry = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+        Assert.Equal(0, retry.ExitCode);
+        Assert.Contains("paused for review", retry.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: unchanged", retry.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("codex: applied", retry.Output, StringComparison.Ordinal);
+        Assert.Equal(target, File.ReadAllBytes(layout.TargetPath("codex")));
+        Assert.Equal(head, layout.Head());
+
+        layout.CommitSetupFiles(layout.PlatformRelativePath, layout.TargetRelativePath("codex"));
+        var completed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+        Assert.True(completed.ExitCode == 0, completed.Error);
+        Assert.Contains("codex: attaching committed target", completed.Output, StringComparison.Ordinal);
+        Assert.Contains("codex: unchanged", completed.Output, StringComparison.Ordinal);
+        Assert.Contains("in_sync", TestApplication.Run("codex", "status", "--repo", layout.Repository,
+            "--home", layout.CodexHome).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuidedInitAppliesOnlyAttachedProvidersWhenAnotherEnrollmentIsDeclined()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.InitializeCopilot();
+        layout.CommitAuthoredSources("codex");
+        Assert.Equal(0, layout.Enroll("codex").ExitCode);
+        layout.CommitSetupFiles(layout.TargetRelativePath("codex"));
+        var copilotBefore = File.ReadAllBytes(layout.CopilotRuntime);
+
+        var result = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\n");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        Assert.Contains("copilot: enrollment skipped", result.Output, StringComparison.Ordinal);
+        Assert.Contains("codex: unchanged", result.Output, StringComparison.Ordinal);
+        Assert.Equal(copilotBefore, File.ReadAllBytes(layout.CopilotRuntime));
+        Assert.False(File.Exists(layout.TargetPath("copilot")));
+    }
+
+    [Fact]
+    public void GuidedInitOffersAnUnenrolledCopilotAndResumesAfterBaselineReview()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("copilot");
+        Directory.CreateDirectory(layout.CopilotHome);
+        File.WriteAllText(layout.CopilotRuntime, "Personal Copilot instructions.\n");
+        var head = layout.Head();
+
+        var offered = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\nyes\n");
+        Assert.True(offered.ExitCode == 0, offered.Error);
+        var baseline = Path.Combine(layout.Repository, AecApplication.CopilotSourceRelativePath);
+        Assert.Contains("Personal Copilot instructions.", File.ReadAllText(baseline), StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.TargetPath("copilot")));
+        Assert.Equal(head, layout.Head());
+
+        var retry = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+        Assert.Equal(0, retry.ExitCode);
+        Assert.Contains(AecApplication.CopilotSourceRelativePath, retry.Output, StringComparison.Ordinal);
+
+        layout.CommitSetupFiles(AecApplication.CopilotSourceRelativePath);
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "no\nyes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        Assert.True(File.Exists(layout.TargetPath("copilot")));
+    }
+
+    private static CommandResult RunGuided(string repository, string codexHome, string copilotHome, string input) =>
+        RunWithHarnessHomes(codexHome, copilotHome, input, "init", "--repo", repository);
+
+    private static CommandResult RunWithHarnessHomes(
+        string codexHome, string copilotHome, string input, params string[] arguments)
+    {
+        var previousCodex = Environment.GetEnvironmentVariable("CODEX_HOME");
+        var previousCopilot = Environment.GetEnvironmentVariable("COPILOT_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", codexHome);
+            Environment.SetEnvironmentVariable("COPILOT_HOME", copilotHome);
+            return TestApplication.Run(new StringReader(input), arguments);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", previousCodex);
+            Environment.SetEnvironmentVariable("COPILOT_HOME", previousCopilot);
+        }
+    }
+
     [Fact]
     public void CodexEnrollmentCreatesOnlyItsTargetWithoutRuntimeOrCommitChanges()
     {
@@ -71,12 +624,13 @@ public sealed class SharedEnrollmentTests
         var canonicalPath = Path.Combine(pulled, canonicalRelativePath);
         var canonicalBefore = File.ReadAllBytes(canonicalPath);
         var headBefore = TestGit.Run(pulled, "rev-parse", "HEAD").Output.Trim();
-        var attached = provider == "codex"
-            ? TestApplication.Run("codex", "init", "--repo", pulled, "--home", secondHome,
-                "--force-path-change")
-            : TestApplication.Run("copilot", "init", "--repo", pulled,
-                "--home", secondHome, "--force-path-change");
+        using var confirmation = new StringReader("yes\n");
+        var attached = TestApplication.Run(confirmation, provider, "init", "--repo", pulled, "--home", secondHome);
         Assert.True(attached.ExitCode == 0, attached.Error);
+        Assert.Equal(
+            $"AEC was bind to {layout.Repository}, do you want to use {pulled} for this local setup?{Environment.NewLine}" +
+            $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}",
+            attached.Output);
         var runtimePath = Path.Combine(secondHome, provider == "codex"
             ? "AGENTS.md" : "copilot-instructions.md");
         var runtimeBefore = File.ReadAllBytes(runtimePath);
@@ -134,7 +688,92 @@ public sealed class SharedEnrollmentTests
         Assert.Contains("Shared means every enrolled harness", result.Error, StringComparison.Ordinal);
         Assert.Contains("AEC will not split existing instructions automatically", result.Error,
             StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.PlatformSource));
         Assert.False(Directory.Exists(Path.GetDirectoryName(layout.TargetPath("codex"))));
+    }
+
+    [Theory]
+    [InlineData("codex", false)]
+    [InlineData("copilot", false)]
+    [InlineData("codex", true)]
+    public void FirstEnrollmentPreparesAnEmptyPolicyAndTarget(string provider, bool retryWithPolicyDraft)
+    {
+        using var layout = new EnrollmentLayout();
+        if (provider == "copilot")
+        {
+            layout.InitializeCopilot();
+        }
+        layout.CommitAuthoredSources(provider, includePlatformPolicy: false);
+        if (retryWithPolicyDraft)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(layout.PlatformSource)!);
+            File.WriteAllBytes(layout.PlatformSource, []);
+        }
+        var head = layout.Head();
+        var runtimePath = provider == "codex" ? layout.CodexRuntime : layout.CopilotRuntime;
+        var runtime = File.ReadAllBytes(runtimePath);
+
+        var result = layout.Enroll(provider);
+        var repeated = layout.Enroll(provider);
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        if (!retryWithPolicyDraft)
+        {
+            Assert.Contains($"created {layout.PlatformRelativePath}", result.Output, StringComparison.Ordinal);
+        }
+        Assert.Contains($"enrolled {layout.TargetRelativePath(provider)}", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Review and commit the platform policy and target", result.Output, StringComparison.Ordinal);
+        Assert.Empty(File.ReadAllBytes(layout.PlatformSource));
+        var sections = InstructionSections.Parse(File.ReadAllText(layout.TargetPath(provider)), true, true);
+        Assert.Equal("Shared approval.\n", sections.Shared);
+        Assert.NotNull(sections.Platform);
+        Assert.Empty(sections.Platform);
+        Assert.Equal(0, repeated.ExitCode);
+        Assert.Equal($"unchanged{Environment.NewLine}", repeated.Output);
+        Assert.Equal(head, layout.Head());
+        Assert.Equal(runtime, File.ReadAllBytes(runtimePath));
+        Assert.Empty(TestGit.Run(layout.Repository, "diff", "--cached", "--name-only").Output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnrollmentDoesNotRecreatePreviouslyCommittedPolicy(bool commitDeletion)
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("codex");
+        File.Delete(layout.PlatformSource);
+        if (commitDeletion)
+        {
+            GitProcess.RunRequired(layout.Repository, "Could not stage policy deletion",
+                "add", "--update", "--", layout.PlatformRelativePath);
+            GitProcess.RunRequired(layout.Repository, "Could not commit policy deletion",
+                "commit", "-m", "Remove platform policy");
+        }
+
+        var result = layout.Enroll("codex");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("policy.md", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.PlatformSource));
+        Assert.False(File.Exists(layout.TargetPath("codex")));
+    }
+
+    [Fact]
+    public void EnrollmentRequiresAStagedEmptyPolicyToBeCommitted()
+    {
+        using var layout = new EnrollmentLayout();
+        layout.CommitAuthoredSources("codex", includePlatformPolicy: false);
+        Directory.CreateDirectory(Path.GetDirectoryName(layout.PlatformSource)!);
+        File.WriteAllBytes(layout.PlatformSource, []);
+        GitProcess.RunRequired(layout.Repository, "Could not stage empty policy",
+            "add", "--", layout.PlatformRelativePath);
+
+        var result = layout.Enroll("codex");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Commit the staged platform policy", result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(layout.TargetPath("codex")));
     }
 
     [Fact]
@@ -208,7 +847,7 @@ public sealed class SharedEnrollmentTests
         private readonly string root;
         private readonly string platform = RenderCommand.CurrentPlatform();
 
-        public EnrollmentLayout(bool seedHistory = true)
+        public EnrollmentLayout(bool seedHistory = true, bool createCodexHome = true)
         {
             root = Path.Combine(TestTemporaryDirectory.Root,
                 "aec-enrollment-tests", Guid.NewGuid().ToString("N"));
@@ -219,7 +858,8 @@ public sealed class SharedEnrollmentTests
             CopilotRuntime = Path.Combine(CopilotHome, "copilot-instructions.md");
             SharedSource = Path.Combine(Repository, "environment", "shared", "instructions.md");
 
-            Directory.CreateDirectory(CodexHome);
+            if (createCodexHome)
+                Directory.CreateDirectory(CodexHome);
             Directory.CreateDirectory(Repository);
             if (seedHistory)
                 TestGit.SeedInitializedCodexRepository(Repository, CodexHome,
@@ -232,6 +872,10 @@ public sealed class SharedEnrollmentTests
         public string CodexRuntime { get; }
         public string CopilotRuntime { get; }
         public string SharedSource { get; }
+        public string PlatformRelativePath => $"environment/platforms/{platform}/policy.md";
+        public string PlatformSource => Path.Combine(Repository, PlatformRelativePath);
+        public string OverlayPath(string provider) =>
+            Path.Combine(Repository, "environment", "providers", provider, "overlay.md");
 
         public void WriteCodexRuntime(string repository) =>
             File.WriteAllBytes(CodexRuntime, AecInstructionBlock.Merge("Personal Codex instructions.\n"u8.ToArray(), repository));
@@ -248,17 +892,17 @@ public sealed class SharedEnrollmentTests
             GitProcess.RunRequired(Repository, "Could not commit Copilot baseline", "commit", "--quiet", "-m", "Fixture legacy Copilot enrollment");
         }
 
-        public void CommitAuthoredSources(string provider)
+        public void CommitAuthoredSources(string provider, bool includePlatformPolicy = true)
         {
-            var platformSource = Path.Combine(Repository, "environment", "platforms", platform,
-                "policy.md");
-            var overlaySource = Path.Combine(Repository, "environment", "providers", provider,
-                "overlay.md");
+            var overlaySource = OverlayPath(provider);
             Directory.CreateDirectory(Path.GetDirectoryName(SharedSource)!);
-            Directory.CreateDirectory(Path.GetDirectoryName(platformSource)!);
+            if (includePlatformPolicy)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PlatformSource)!);
+                File.WriteAllText(PlatformSource, "Local paths.\n");
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(overlaySource)!);
             File.WriteAllText(SharedSource, "Shared approval.\n");
-            File.WriteAllText(platformSource, "Local paths.\n");
             File.WriteAllText(overlaySource, provider == "codex"
                 ? "Codex mechanics.\n" : "Copilot mechanics.\n");
             GitProcess.RunRequired(Repository, "Could not stage authored sources", "add", "--", "environment");
@@ -281,6 +925,12 @@ public sealed class SharedEnrollmentTests
             : $"environment/targets/{platform}/copilot/copilot-instructions.md";
 
         public string TargetPath(string provider) => Path.Combine(Repository, TargetRelativePath(provider));
+
+        public void CommitSetupFiles(params string[] paths)
+        {
+            GitProcess.RunRequired(Repository, "Could not stage setup files", ["add", "--", .. paths]);
+            GitProcess.RunRequired(Repository, "Could not commit setup files", "commit", "-m", "Review setup files");
+        }
 
         public void Dispose()
         {

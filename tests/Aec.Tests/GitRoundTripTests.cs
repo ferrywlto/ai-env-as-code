@@ -30,7 +30,12 @@ public sealed class GitRoundTripTests
         Directory.CreateDirectory(layout.HomeB);
         var configPathB = Path.Combine(layout.HomeB, layout.ConfigFileName);
         File.WriteAllText(configPathB, layout.InitialConfigB);
-        Success(layout.Run(layout.CheckoutB, layout.HomeB, "init", "--force-path-change"));
+        using var confirmation = new StringReader("yes\n");
+        var attached = Success(layout.Run(layout.CheckoutB, layout.HomeB, "init", confirmation));
+        Assert.Equal(
+            $"AEC was bind to {layout.CheckoutA}, do you want to use {layout.CheckoutB} for this local setup?{Environment.NewLine}" +
+            $"This machine is now bound to the AEC data repository at {layout.CheckoutB}.{Environment.NewLine}",
+            attached.Output);
         var configB = File.ReadAllBytes(configPathB);
         Assert.Equal(Encoding.UTF8.GetBytes(layout.ExpectedConfigB), configB);
         Assert.Equal(firstCommit, Head(layout.CheckoutB));
@@ -207,9 +212,8 @@ public sealed class GitRoundTripTests
         public string TargetRelativePath => $"environment/targets/{Platform}/{Provider}/{RuntimeFileName}";
         public string TargetPath(string checkout) => Path.Combine(checkout, TargetRelativePath);
 
-        public CommandResult Run(string checkout, string home, string command,
-            params string[] options) =>
-            TestApplication.Run([Provider, command, "--repo", checkout, "--home", home, .. options]);
+        public CommandResult Run(string checkout, string home, string command, TextReader? input = null) =>
+            TestApplication.Run(input ?? TextReader.Null, Provider, command, "--repo", checkout, "--home", home);
 
         public void AssertLocalRuntime(string checkout, string home)
         {

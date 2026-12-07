@@ -1,5 +1,8 @@
-# Install the built Windows x64 executable for the current user. This script
-# deliberately does not change PATH, PowerShell policy, or Codex configuration.
+# Install the built Windows x64 executable for the current user in x64
+# PowerShell 7. AEC launches Git as a subprocess. Install Git for Windows and
+# make git.exe available on the PATH inherited by Codex. GitHub Desktop is
+# optional. PATH, PowerShell policy, and Codex configuration stay under the
+# user's control.
 [CmdletBinding()]
 param([string]$InstallDir)
 
@@ -9,11 +12,15 @@ if ($args.Count -ne 0) {
     throw 'Usage: ./scripts/install-win-x64.ps1 [-InstallDir ABSOLUTE_DIRECTORY]'
 }
 
-$runningOnWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
-    [System.Runtime.InteropServices.OSPlatform]::Windows)
-$isX64 = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::X64
-if (-not $runningOnWindows -or -not $isX64) {
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    throw 'PowerShell 7 is required. Open x64 PowerShell 7 (pwsh) and rerun this script.'
+}
+
+if (-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
     throw 'This installer supports only Windows on x64.'
+}
+if ([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
+    throw 'This installer requires x64 PowerShell 7. Open the x64 edition of pwsh and rerun it.'
 }
 
 if (-not $PSBoundParameters.ContainsKey('InstallDir')) {

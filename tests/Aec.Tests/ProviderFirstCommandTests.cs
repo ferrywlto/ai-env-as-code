@@ -13,9 +13,11 @@ public sealed class ProviderFirstCommandTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(result.Error);
-        Assert.Contains("aec codex init --repo", result.Output, StringComparison.Ordinal);
-        Assert.Contains("aec copilot init --repo", result.Output, StringComparison.Ordinal);
-        Assert.Contains("aec chatgpt init --repo", result.Output, StringComparison.Ordinal);
+        Assert.Contains("aec init --repo ABSOLUTE_PATH", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("aec codex init --repo", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("aec copilot init --repo", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("aec chatgpt init --repo", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("--enroll-shared", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec upgrade", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec apply --repo ABSOLUTE_PATH", result.Output, StringComparison.Ordinal);
         Assert.Contains("aec codex install [--home", result.Output, StringComparison.Ordinal);
@@ -24,6 +26,20 @@ public sealed class ProviderFirstCommandTests
         Assert.Contains("aec copilot uninstall [--home", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("aec codex upgrade", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("--provider=", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("codex")]
+    [InlineData("copilot")]
+    [InlineData("chatgpt")]
+    public void DirectProviderInitRecommendsGuidedSetup(string provider)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(1, AecApplication.Run([provider, "init"], output, error));
+        Assert.StartsWith("Provider-specific init is for targeted setup. Use `aec init --repo ABSOLUTE_PATH`",
+            error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("requires --repo", error.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

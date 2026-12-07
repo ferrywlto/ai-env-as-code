@@ -56,6 +56,43 @@ public sealed class CopilotInstructionBlockTests
         Assert.Equal(Repository, CopilotInstructionBlock.ReadRepositoryBinding(managed));
     }
 
+    [Theory]
+    [InlineData("/Users/ferry/aec-data", "/")]
+    [InlineData(@"C:\Users\ferry\aec-data", @"\")]
+    public void RebindsLegacyBlocksWithTheSourceOsCanonicalPath(string recorded, string separator)
+    {
+        var authored = "Original instructions.\n"u8.ToArray();
+        var native = CopilotInstructionBlock.Merge(authored, Repository);
+        var historicalCanonical = recorded + separator + "environment/providers/copilot/copilot-instructions.md";
+        var canonical = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(native)
+            .Replace(Path.Combine(Repository, AecApplication.CopilotSourceRelativePath),
+                historicalCanonical, StringComparison.Ordinal)
+            .Replace(Repository, recorded, StringComparison.Ordinal));
+
+        Assert.Equal(recorded, CopilotInstructionBlock.ReadRepositoryBinding(canonical));
+        Assert.Equal(native, CopilotInstructionBlock.RebindRepository(canonical, Repository));
+    }
+
+    [Theory]
+    [InlineData("/Users/ferry/aec-data", "macos-arm64", "/")]
+    [InlineData(@"C:\Users\ferry\aec-data", "windows-x64", @"\")]
+    public void RecognizesStampedTargetsFromEitherOs(string recorded, string platform, string separator)
+    {
+        var authored = "Original instructions.\n"u8.ToArray();
+        var native = CopilotInstructionBlock.MergeForPortableTarget(authored, Repository, platform);
+        var nativeTarget = Path.Combine(Repository, "environment", "targets", platform, "copilot", "copilot-instructions.md");
+        var recordedTarget = string.Join(separator, recorded, "environment", "targets", platform, "copilot", "copilot-instructions.md");
+        var canonical = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(native)
+            .Replace(nativeTarget, recordedTarget, StringComparison.Ordinal)
+            .Replace(Repository, recorded, StringComparison.Ordinal));
+
+        var binding = CopilotInstructionBlock.ReadManagedBinding(canonical);
+
+        Assert.Equal(recorded, binding?.Repository);
+        Assert.Equal(platform, binding?.Platform);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(authored)), binding?.TargetDigest);
+    }
+
     [Fact]
     public void PortableBlockPointsToTheSelectedTargetWithoutChangingTheLegacyGenerator()
     {

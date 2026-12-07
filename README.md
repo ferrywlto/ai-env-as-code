@@ -96,14 +96,20 @@ environment/platforms/<current-platform>/policy.md
 environment/providers/<selected-provider>/overlay.md
 ```
 
-After ordinary initialization, enroll the selected provider's target:
+Run guided setup against an empty directory or an existing AEC data repository:
 
 ```text
-aec codex init --repo ABSOLUTE_PATH --enroll-shared
-aec copilot init --repo ABSOLUTE_PATH --enroll-shared
+aec init --repo ABSOLUTE_PATH
 ```
 
-Review and separately commit the new target. Enrollment does not deploy it.
+AEC checks the default Codex and Copilot homes, including overrides from
+`CODEX_HOME` and `COPILOT_HOME`. For an empty directory, choose which harnesses
+to enroll, edit the prepared instruction sources, and rerun init. Review the
+generated targets before approving the commit and apply. For an existing
+repository, init attaches committed current-platform targets and automatically
+applies them when setup finishes. It offers to prepare missing targets for
+review. Use `aec apply --repo ABSOLUTE_PATH` to
+deploy later committed changes together. See the [setup guide](docs/reference.md#guided-init).
 
 For an existing 1.x repository, the explicitly authorized
 `aec migrate 2.0 --repo ABSOLUTE_PATH` prepares sources, waits for exact `DONE`,
@@ -126,23 +132,17 @@ The default executable location is `$HOME/.local/bin/aec`; it must be on the
 `PATH` inherited by the local harness. The installer does not use `sudo` or
 change your shell profile. It refreshes enrolled bundled AEC skills for both
 harnesses. Set `CODEX_HOME` or `COPILOT_HOME` before running the installer if
-you use custom homes. Then select an absolute path for an empty data
-repository and initialize Codex:
+you use custom homes. Then follow the guided setup above.
 
-```sh
-aec codex init --repo /absolute/path/to/aec-data
-```
-
-Complete the authored-source and target enrollment steps above before using
-portable `status`, `backup`, or `apply`. Review changes and history before
-pushing. Without a remote, AEC stays local; the skill will not choose one for you.
+Configure a Git remote if you want to share your data repository across
+machines. Review changes and history before pushing.
 For clones, the skill checks the tracked remote and default branch before a
 canonical change or runtime apply. See the [two-checkout workflow](docs/reference.md#sharing-migrated-instructions-between-machines)
 and [detailed reference](docs/reference.md) for other providers, paths and installation options.
 
-Ordinary init checks that the implicit Codex and Copilot homes select the same
-repository. Custom-home flags are not covered by that check: use the same
-`--repo` checkout for both harnesses yourself.
+Provider-specific init checks that the implicit Codex and Copilot homes select
+the same repository. When using a custom-home flag, pass the same `--repo`
+checkout for both harnesses.
 
 ## Build and install on Linux or Windows
 

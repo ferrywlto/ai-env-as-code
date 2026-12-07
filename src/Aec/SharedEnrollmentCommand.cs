@@ -2,8 +2,8 @@ using System.Text;
 
 namespace Aec;
 
-// Enrollment is deliberately separate from the legacy init lifecycle. It only
-// creates a portable repository target after the user has committed the split.
+// Enrollment prepares a portable repository target after ordinary init and can
+// also prepare an empty policy for a platform that has never had one.
 internal static class SharedEnrollmentCommand
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -37,28 +37,44 @@ internal static class SharedEnrollmentCommand
             "Provider runtime instructions");
         ValidateRuntimeBinding(repository, provider, runtime);
 
-        var sourcePaths = new[]
-        {
-            "environment/shared/instructions.md",
-            $"environment/platforms/{platform}/policy.md",
-            $"environment/providers/{provider}/overlay.md"
-        };
-        EnsureSourcesExist(repository, sourcePaths);
-
+        const string sharedPath = "environment/shared/instructions.md";
+        var overlayPath = $"environment/providers/{provider}/overlay.md";
+        var policyRelativePath = $"environment/platforms/{platform}/policy.md";
+        var policyPath = Path.Combine(repository, policyRelativePath);
+        var policyDirectory = Path.GetDirectoryName(policyPath)!;
+        EnsureSourcesExist(repository, [sharedPath, overlayPath]);
+        AecApplication.EnsureNoLinksInExistingPath(policyDirectory, "Platform policy path");
         var commit = GitRepository.ResolveHeadCommit(repository);
-        var shared = ReadCommittedSource(repository, commit, sourcePaths[0]);
-        var policy = ReadCommittedSource(repository, commit, sourcePaths[1]);
-        var overlay = ReadCommittedSource(repository, commit, sourcePaths[2]);
+        var shared = ReadCommittedSource(repository, commit, sharedPath);
+        var overlay = ReadCommittedSource(repository, commit, overlayPath);
+        var policySnapshot = AecApplication.ReadOptionalTextFile(policyPath, "Authored platform policy");
+        var prepareEmptyPolicy = policySnapshot is null or { Length: 0 } &&
+            GitProcess.RunRequired(repository, "Git could not inspect platform policy history",
+                "--no-replace-objects", "log", "-1", "--format=%H", commit, "--", policyRelativePath)
+                .Output.Length == 0;
+        if (prepareEmptyPolicy && CommittedTargetValidator.IsEnrolled(repository, commit, platform, provider))
+        {
+            throw new InvalidOperationException(
+                $"The committed target requires a committed platform policy: {policyRelativePath}.");
+        }
+        if (prepareEmptyPolicy)
+        {
+            EnsureDraftPolicyUnchanged(repository, policyRelativePath, policyPath, policySnapshot);
+        }
+
+        var policy = prepareEmptyPolicy
+            ? string.Empty
+            : ReadCommittedSource(repository, commit, policyRelativePath);
         var desired = StrictUtf8.GetBytes(InstructionSections.Render(shared, policy, overlay));
         if (desired.Length > AecApplication.MaximumTextBytes)
         {
             throw new InvalidDataException($"Enrolled target exceeds 1 MiB: {targetRelativePath}");
         }
 
-        // Validate the established AEC repository and allow only this target to
-        // be uncommitted, so a repeat before the review commit is idempotent.
+        // Allow only this target and its verified empty policy draft to be
+        // uncommitted, so a repeat before the review commit is idempotent.
         var validatedCommit = InitCommand.ValidateCompletedRepositoryForEnrollment(
-            repository, targetRelativePath);
+            repository, prepareEmptyPolicy ? [targetRelativePath, policyRelativePath] : [targetRelativePath]);
         if (!string.Equals(commit, validatedCommit, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Repository HEAD changed during enrollment preflight.");
@@ -81,15 +97,16 @@ internal static class SharedEnrollmentCommand
         }
 
         var current = AecApplication.ReadOptionalTextFile(targetPath, "Enrolled target");
-        if (current is not null)
+        if (current is not null && !current.AsSpan().SequenceEqual(desired))
         {
-            if (!current.AsSpan().SequenceEqual(desired))
-            {
-                throw new InvalidOperationException(
-                    $"Enrolled target differs: {targetRelativePath}. Review it and use `aec render` " +
-                    "for later source changes; init will not overwrite it.");
-            }
+            throw new InvalidOperationException(
+                $"Enrolled target differs: {targetRelativePath}. Review it and use `aec render` " +
+                "for later source changes; init will not overwrite it.");
+        }
 
+        var createPolicy = prepareEmptyPolicy && policySnapshot is null;
+        if (current is not null && !createPolicy)
+        {
             output.WriteLine("unchanged");
             return 0;
         }
@@ -104,24 +121,59 @@ internal static class SharedEnrollmentCommand
             throw new InvalidOperationException("Repository HEAD changed during enrollment.");
         }
 
-        foreach (var relativePath in sourcePaths)
+        string[] committedSources = prepareEmptyPolicy
+            ? [sharedPath, overlayPath]
+            : [sharedPath, policyRelativePath, overlayPath];
+        foreach (var relativePath in committedSources)
         {
             _ = CommittedFileReader.ReadCommittedFile(
                 repository, commit, relativePath, "Authored instruction source");
         }
 
-        Directory.CreateDirectory(targetDirectory);
-        AecApplication.EnsureNoLinksInExistingPath(targetDirectory, "Enrollment target path");
-        AecApplication.EnsureRealDirectory(targetDirectory, "Enrollment target directory");
-        AtomicFile.WriteNew(targetPath, desired, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        if (!AecApplication.ReadRequiredTextFile(targetPath, "Enrolled target")
-                .AsSpan().SequenceEqual(desired))
+        if (prepareEmptyPolicy)
         {
-            throw new IOException("Enrolled target verification failed after writing.");
+            AecApplication.EnsureNoLinksInExistingPath(policyDirectory, "Platform policy path");
+            EnsureDraftPolicyUnchanged(repository, policyRelativePath, policyPath, policySnapshot);
+        }
+        if (createPolicy)
+        {
+            Directory.CreateDirectory(policyDirectory);
+            AecApplication.EnsureNoLinksInExistingPath(policyDirectory, "Platform policy path");
+            AtomicFile.ReplaceIfUnchanged(policyPath, null, [], "Authored platform policy",
+                UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            output.WriteLine($"created {policyRelativePath}");
         }
 
-        output.WriteLine($"enrolled {targetRelativePath}");
+        if (current is null)
+        {
+            Directory.CreateDirectory(targetDirectory);
+            AecApplication.EnsureNoLinksInExistingPath(targetDirectory, "Enrollment target path");
+            AecApplication.EnsureRealDirectory(targetDirectory, "Enrollment target directory");
+            AtomicFile.ReplaceIfUnchanged(targetPath, null, desired, "Enrolled target",
+                UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            output.WriteLine($"enrolled {targetRelativePath}");
+        }
+        if (prepareEmptyPolicy)
+        {
+            output.WriteLine("Review and commit the platform policy and target before applying.");
+        }
         return 0;
+    }
+
+    private static void EnsureDraftPolicyUnchanged(
+        string repository, string relativePath, string path, byte[]? snapshot)
+    {
+        if (GitRepository.ReadIndexEntry(repository, relativePath,
+                "Git could not inspect the platform policy index entry").Length != 0)
+        {
+            throw new InvalidOperationException($"Commit the staged platform policy before enrollment: {relativePath}.");
+        }
+
+        var current = AecApplication.ReadOptionalTextFile(path, "Authored platform policy");
+        if ((current is null) != (snapshot is null) || current is { Length: > 0 })
+        {
+            throw new InvalidOperationException($"Platform policy changed during enrollment: {relativePath}.");
+        }
     }
 
     internal static void ValidateRuntimeBinding(string repository, string provider, byte[] runtime)

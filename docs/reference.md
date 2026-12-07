@@ -125,10 +125,10 @@ apply locally before a separately approved external push. The provider's
 
 ```mermaid
 flowchart LR
-    Legacy[Complete ordinary init] --> Sources[Review and commit three authored sources]
+    Legacy[Complete ordinary init] --> Sources[Commit shared instructions and the provider overlay]
     Sources --> Enroll["Provider init --enroll-shared"]
-    Enroll --> Target[One portable target for this platform and provider]
-    Target --> Review[Review and separately commit target]
+    Enroll --> Target[One portable target and an empty policy if needed]
+    Target --> Review[Review and commit generated files]
 ```
 
 The three sources are `environment/shared/instructions.md` for rules across
@@ -137,8 +137,8 @@ rules, and `environment/providers/<provider>/overlay.md` for one harness's
 mechanics. AEC does not classify existing instructions automatically. An empty
 overlay is valid when reviewed and committed for an enrolled provider.
 
-After the ordinary Codex or Copilot provider initialization is complete and
-the three sources exactly match committed Git files, opt in with one of:
+After ordinary Codex or Copilot initialization, commit the shared instructions,
+the provider overlay, and any existing platform policy. Then run one of these commands.
 
 ```text
 aec codex init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
@@ -147,12 +147,15 @@ aec copilot init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
 
 The selected provider home and its managed runtime instruction file must exist
 outside the data repository and be bound to it. Enrollment validates the
-completed AEC repository and committed provider baseline, then
-creates only the selected target under
-`environment/targets/<platform>/<provider>/`. It never changes runtime,
-stages, commits, or pushes. A repeat with the same target reports `unchanged`;
-a different existing target is not overwritten. `--force-path-change` and
-the `chatgpt` command group cannot be used with `--enroll-shared`.
+completed AEC repository and committed provider baseline, then creates the
+selected target under `environment/targets/<platform>/<provider>/`. If the
+current platform has never had a committed policy, enrollment can also prepare
+an empty `environment/platforms/<platform>/policy.md`. Review and commit the
+generated policy and target before applying. Enrollment performs no runtime,
+staging, commit, or push operations. A repeat with the same target reports
+`unchanged`. Enrollment preserves existing targets with different content
+and reports missing previously committed policies. Shared enrollment supports
+Codex and Copilot.
 For a pulled checkout at a different path, first confirm ordinary provider
 `init` so this machine's runtime binds to `--repo`. Enrollment can then proceed
 even if the clean committed legacy provider block still names the original
@@ -198,14 +201,16 @@ Git may use any host; AEC does not perform the transport. On another machine:
    already-converted bytes. Install/select
    the selected local harness home separately; a pulled target does not create
    or activate it.
-2. Run `aec codex init --repo ABSOLUTE_PATH` for Codex or
-   `aec copilot init --repo ABSOLUTE_PATH` for Copilot. If the recorded checkout path differs,
-   obtain confirmation and rerun with `--force-path-change`. This changes local
-   runtime instructions/config as needed, while committed canonical files and
-   Git HEAD stay unchanged. A conflicting other implicit harness still stops.
-3. Run `aec apply --repo ABSOLUTE_PATH` to deploy to enrolled local providers.
-   For custom homes, set `CODEX_HOME` or `COPILOT_HOME` before running it.
-   Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
+2. Run `aec init --repo ABSOLUTE_PATH`. It detects the default Codex and Copilot
+   homes and uses their committed current-platform targets. If a target is
+   missing, it offers enrollment. If the recorded checkout path differs, enter
+   `yes` at the confirmation prompt. Attachment updates local runtime files
+   while preserving committed canonical files and Git HEAD. A conflicting
+   implicit harness binding still stops setup. When enrollment pauses for review,
+   review and commit the listed files, then rerun init. When setup completes,
+   init runs apply for the providers it attached. For custom homes, set
+   `CODEX_HOME` or `COPILOT_HOME` before running init.
+3. Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
    or `aec copilot status --repo ABSOLUTE_PATH`. Both machines share committed
    authored text, and each runtime block names its own checkout. Initial apply
    may report `unchanged` because init already used the committed target.
@@ -502,9 +507,7 @@ committed <repo>/environment/providers/codex/config.toml personality
 
 Use the data repository's root path. Its target, source files and managed config
 must be committed and unchanged. The local tool must already be bound to that
-repository and platform; use `aec codex init` if it is missing or bound elsewhere.
-`apply` does not accept `--force-path-change`. Unrelated repository edits stay
-untouched.
+repository and platform. Use `aec codex init` to attach or confirm a different checkout.
 
 The managed configuration decision is intentionally non-interactive:
 
@@ -595,10 +598,55 @@ There is no separate backup directory or backup manifest. Git commit history is 
 source of truth. `backup` does not push or write runtime state; `apply` remains the
 separate repository-to-runtime command.
 
+## Guided init
+
+Run `aec init --repo ABSOLUTE_PATH` for ordinary machine setup. It checks the
+homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` and
+`~/.copilot`.
+
+### Start from an empty directory
+
+1. Create an empty directory for the data repository and run
+   `aec init --repo ABSOLUTE_PATH`. AEC asks separately whether to enroll each
+   detected harness. You can choose Codex, Copilot, or both.
+2. Review the listed files. AEC prepares a local Git repository with baseline
+   copies of existing instructions, shared instructions, a platform policy,
+   provider overlays, and targets for the selected harnesses. Add the instructions
+   you want to carry forward to the appropriate shared, platform, or provider
+   source.
+3. Rerun `aec init --repo ABSOLUTE_PATH` to regenerate the targets. Review the
+   listed files, then enter `yes` at the confirmation prompt to commit and apply
+   the setup. You can decline and rerun init to continue editing and reviewing
+   your drafts.
+4. For later changes, use `aec apply --repo ABSOLUTE_PATH` to deploy committed
+   targets. Configure and publish to a Git remote yourself if you want to share
+   the data repository across machines. See the
+   [two-checkout workflow](#sharing-migrated-instructions-between-machines).
+
+If live instructions change after AEC captures the baseline, guided setup
+stops before committing or overwriting the changed file. Save the edits
+separately, restore the original live instructions, and rerun `aec init`.
+If setup is still uncommitted and you want to capture the edited instructions,
+start in a new empty data directory and copy your reviewed authored sources
+into the new drafts. After an interrupted attachment, rerunning `aec init`
+reuses the existing setup commit and preserves any already attached instructions.
+
+### Attach an existing repository
+
+AEC attaches installed harnesses with committed current-platform targets, then
+asks which remaining harnesses to enroll. When a baseline, authored source, or
+target needs review, the command lists the paths and pauses. Review and commit
+those files, then rerun init to continue. When setup completes, it automatically
+runs apply for the attached harnesses using their committed targets.
+
+Provider-specific init remains available for targeted setup. When called
+directly, it recommends guided init for ordinary machine setup. ChatGPT uses a
+separate manual scaffold.
+
 ## init
 
 ```text
-aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec codex init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 `init` creates a data repository in a missing or empty directory. It may also resume
@@ -620,7 +668,7 @@ canonical state, or from its enrolled current-platform target when present.
 During ordinary Codex or Copilot init without an explicit home flag, AEC reads
 the other harness's implicit home (`CODEX_HOME`/`COPILOT_HOME`, then
 `~/.codex`/`~/.copilot`). If its managed runtime block names a different data
-repository, init stops before writing, even with `--force-path-change`.
+repository, init stops before writing.
 No other-harness home is created. This 2.0 alpha guard does **not** discover
 explicit custom homes; those flags still work, but users must keep both
 harnesses on one checkout themselves.
@@ -750,19 +798,17 @@ flowchart TD
     InitCommit --> Apply["Apply committed instructions and personality to runtime"]
 
     State -->|"Pulled initialized repository without enrolled target"| Read["Validate both committed canonical files<br/>and read the existing AEC block"]
-    Read --> Path{"Recorded path equals --repo?"}
+    Read --> Local{"Runtime already bound to --repo<br/>from a different canonical path?"}
 
-    Path -->|"Yes"| AttachSkill["Install the bundled $aec skill"]
-    AttachSkill --> Apply
-    Path -->|"No"| Local{"Runtime already bound to --repo?"}
     Local -->|"Yes"| Repeat["Leave runtime unchanged<br/>Use status/apply for drift"]
     Repeat --> Ready
-    Local -->|"No"| Stop["Stop without changing repository or runtime<br/>Display recorded and selected paths"]
-    Stop --> Confirm{"User confirms the path change?"}
+    Local -->|"No"| Path{"Local binding or recorded path equals --repo?"}
+    Path -->|"Yes"| AttachSkill["Install the bundled $aec skill"]
+    AttachSkill --> Apply
+    Path -->|"No"| Confirm{"Confirm the displayed path change?"}
 
     Confirm -->|"No"| Unchanged["Leave repository and runtime unchanged"]
-    Confirm -->|"Yes"| Rerun["Run aec codex init with<br/>--force-path-change"]
-    Rerun --> RebindSkill["Install the bundled $aec skill"]
+    Confirm -->|"Yes"| RebindSkill["Install the bundled $aec skill"]
     RebindSkill --> Rebind["Bind the local runtime AEC block to --repo<br/>Leave committed canonical bytes and HEAD unchanged"]
     Rebind --> Ready
 
@@ -786,10 +832,10 @@ flowchart TD
     Validate --> Local{"Runtime already has this checkout's portable block?"}
     Local -->|"Yes"| Keep["Leave runtime unchanged; status/apply own drift"]
     Local -->|"No"| Conflict{"Recorded path differs without local binding,<br/>or runtime binds another checkout?"}
-    Conflict -->|"Yes"| Stop["Stop before writes; request path confirmation"]
-    Stop --> Confirm["After approval, rerun with --force-path-change"]
+    Conflict -->|"Yes"| Confirm{"Confirm the displayed path change?"}
     Conflict -->|"No"| Attach
-    Confirm --> Attach["Compose target plus machine-local AEC block;<br/>update managed personality if needed"]
+    Confirm -->|"Yes"| Attach["Compose target plus machine-local AEC block;<br/>update managed personality if needed"]
+    Confirm -->|"No"| Unchanged["Leave repository and runtime unchanged"]
     Attach --> Verify["Verify runtime bytes and unchanged Git HEAD"]
 ```
 
@@ -798,26 +844,24 @@ It upgrades a locally bound legacy block once, but preserves an already-portable
 runtime on repeat init. A dirty or stale target, wrong runtime platform, or
 conflicting other implicit harness stops before runtime changes.
 
-Path mismatch detection is read-only. The command is deliberately non-interactive:
-it displays the recorded and selected paths and stops. The caller must obtain user
-confirmation before rerunning with `--force-path-change`. A confirmed Codex
+When the paths differ, ordinary `init` displays both paths and waits for `yes`.
+Declining or reaching the end of input exits with code 1 before writes. A confirmed Codex
 attachment preserves every non-AEC byte and the existing provider-neutral or
 ChatGPT-aware block type, then binds only this machine's runtime block to the
 selected path. It does not rewrite canonical bytes, create a path-only commit,
 or push. Another machine may use a different local path for its clone without
 changing the shared Git history.
 Once this machine's runtime block is already bound to the selected checkout,
-repeating Codex `init` needs no flag and leaves runtime instructions and config
+repeating Codex `init` skips confirmation and leaves runtime instructions and config
 unchanged. This also preserves a newer portable block installed by `apply`;
 use `aec codex status` to inspect drift and `aec codex apply` for deployment. A different
-implicit Copilot-home binding still stops init, with or without the flag.
+implicit Copilot-home binding still stops init.
 
 Before a routine `apply` writes runtime instructions, it compares the repository
 path recorded in the local runtime AEC block with the selected `--repo`. A mismatch returns an
 error without changing Git, canonical instructions, installed skills, or runtime,
-and prompts the user to run `aec codex init --repo PATH`. The `--force-path-change` switch
-is valid only with ordinary `init`; fresh, partial-baseline, and provider modes
-reject it. `apply` remains Git-read-only and cannot confirm or perform a path change.
+and prompts the user to run `aec codex init --repo PATH`. Path confirmation
+is part of ordinary provider initialization.
 
 ### ChatGPT provider initialization
 
@@ -895,8 +939,7 @@ Instructions outside that block are preserved. `aec chatgpt init` accepts only
 
 If an existing supported block records another repository path, provider mode stops
 before creating files or changing canonical instructions and directs the caller to
-the ordinary confirmed-init flow. `--force-path-change` is not valid with the
-ChatGPT provider.
+the ordinary confirmed-init flow.
 
 The first change writes `initialized`; an idempotent rerun writes `unchanged`.
 Both return exit code 0. `unchanged` describes only the initialized file state—it
@@ -906,7 +949,7 @@ staging, commit, push, or ChatGPT account operation.
 ### GitHub Copilot provider initialization (alpha)
 
 ```text
-aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 ```mermaid
@@ -935,11 +978,10 @@ repository. AEC captures the existing runtime instruction file when the canonica
 file is first absent, prepends its Copilot-specific managed block while preserving
 all non-AEC bytes, and installs only the bundled `SKILL.md`. When a recognized
 canonical file exists without an enrolled target, a repeat `init` applies it
-back to the selected runtime path. A path mismatch stops and asks for explicit
-confirmation with `--force-path-change`. For a clean, committed canonical file
-in a pulled checkout,
-confirmed init changes only this machine's runtime AEC block; canonical bytes and
-Git `HEAD` remain unchanged. A subsequent rerun is idempotent without the flag.
+back to the selected runtime path. A path mismatch asks for `yes` before
+rebinding. For a clean, committed canonical file in a pulled checkout, confirmed
+init changes only this machine's runtime AEC block. Canonical bytes and Git
+`HEAD` remain unchanged. A subsequent run skips confirmation for the same binding.
 Once the current-platform Copilot target is committed, ordinary `init` validates
 it against committed shared, platform, and Copilot-authored sources, then uses it
 instead of legacy canonical instruction bytes for runtime attachment. The local
@@ -948,7 +990,7 @@ AEC block names this machine's checkout; the historical canonical file and Git
 repeat init, so use `aec copilot status` and `aec copilot apply` for later drift. Dirty or stale
 targets and wrong-platform runtime blocks stop before replacement.
 A customized `skills/aec/SKILL.md` stops before instruction files are changed.
-With an implicit home, a conflicting Codex checkout stops even with the flag.
+With an implicit home, a conflicting Codex checkout stops setup.
 
 The command does not manage `config.json`, which is Copilot application state rather
 than the user-authored instruction contract. It does not stage, commit, push, or

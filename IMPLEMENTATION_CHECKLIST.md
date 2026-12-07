@@ -6,6 +6,44 @@
   [#37](https://github.com/ferrywlto/ai-env-as-code/issues/37) covers the
   install and apply workflow, personal skill commands, and platform verification.
   Ferry approved the documentation.
+- [x] **Apply committed instructions when guided init completes.**
+  [#51](https://github.com/ferrywlto/ai-env-as-code/issues/51) uses the shared
+  apply workflow after existing-repository setup finishes. On macOS ARM64,
+  448 unit and focused regression tests passed. Ferry approved the
+  implementation. The issue stays open until the pull request merges.
+- [x] **Preserve live instruction edits during guided setup.**
+  [#49](https://github.com/ferrywlto/ai-env-as-code/issues/49) adds checks before
+  the setup commit and before each Codex or Copilot attachment. On macOS ARM64,
+  394 unit tests and 57 enrollment and Copilot init tests passed, including
+  edits during review and retrying an interrupted attachment. Ferry approved
+  the implementation. The issue remains open pending pull request merge.
+- [x] **Guide first-time setup from an empty data directory.**
+  [#46](https://github.com/ferrywlto/ai-env-as-code/issues/46) prepares drafts
+  for the selected local harnesses, regenerates targets for review, and commits
+  and applies after approval. Setup resumes after an interrupted attachment.
+  On macOS ARM64, 394 unit tests and 165 regression tests passed. Ferry approved
+  the implementation. The issue remains open until its pull request merges.
+- [ ] **Guide machine setup against an existing data repository.**
+  [#45](https://github.com/ferrywlto/ai-env-as-code/issues/45) adds top-level
+  init for local Codex and Copilot attachment and portable enrollment review.
+  Provider-specific init remains available for targeted setup. Verify the
+  reviewed change on the platform runners. Empty-directory setup follows in #46.
+- [ ] **Fix Windows and macOS attachment in both directions.**
+  [#40](https://github.com/ferrywlto/ai-env-as-code/issues/40) now recognizes
+  recorded paths from either OS in Codex and Copilot blocks and reconstructs
+  initialization history using the source path style. The
+  [Windows and macOS smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47538647255)
+  passed attachment, apply, status, and personal-skill transfer in both directions
+  using synthetic repositories initialized on each source OS. It verified the
+  local path prompt on confirmation, refusal, and end of input. First-time Windows
+  enrollment prepared a zero-byte policy and its target for review. Next, verify
+  skill invocation in real Codex and Copilot sessions.
+- [ ] **Fix Windows x64 build and install checks.**
+  [#39](https://github.com/ferrywlto/ai-env-as-code/issues/39) has PowerShell 7
+  and architecture checks, Native AOT linker guidance, and a Windows smoke
+  check for the three script entry points under Windows PowerShell 5.1.
+  All three scripts parse and reject macOS under PowerShell 7. Next, review
+  this change, update the Windows documentation, and verify on Windows.
 - [x] **Apply committed instructions across enrolled providers.**
   [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35) merged in
   [PR #36](https://github.com/ferrywlto/ai-env-as-code/pull/36). Ferry verified

@@ -370,6 +370,64 @@ public sealed class AecInstructionBlockTests
             AecInstructionBlock.Merge(providerBlock, Repository));
     }
 
+    [Theory]
+    [InlineData(@"/Users/ferry/aec-data", "/")]
+    [InlineData(@"C:\Users\ferry\aec-data", @"\")]
+    [InlineData(@"\\host\share\aec-data", @"\")]
+    public void RecognizesAndReconstructsCanonicalBlocksFromEitherOs(string recorded, string separator)
+    {
+        var authored = Utf8("Original instructions.\n");
+        var expectedBlock = ChatGptLatestLf
+            .Replace(Path.Combine(Repository, "environment", "providers", "codex", "AGENTS.md"),
+                recorded + separator + string.Join(separator, "environment", "providers", "codex", "AGENTS.md"),
+                StringComparison.Ordinal)
+            .Replace(Path.Combine(Repository, "environment", "providers", "chatgpt") + Path.DirectorySeparatorChar,
+                recorded + separator + string.Join(separator, "environment", "providers", "chatgpt") + separator,
+                StringComparison.Ordinal)
+            .Replace(Repository, recorded, StringComparison.Ordinal);
+
+        var canonical = Utf8(expectedBlock + "\n\nOriginal instructions.\n");
+
+        Assert.Equal(recorded, AecInstructionBlock.ReadRepositoryBinding(canonical)?.Repository);
+        Assert.Equal(canonical, AecInstructionBlock.MergeForVersion(authored, recorded, 6));
+        Assert.False(AecInstructionBlock.RepositoryPathsEqual(recorded, Repository));
+        var rebound = AecInstructionBlock.RebindRepository(canonical, Repository);
+        Assert.Equal(Repository, AecInstructionBlock.ReadRepositoryBinding(rebound)?.Repository);
+        Assert.True(rebound.AsSpan().EndsWith(authored));
+    }
+
+    [Theory]
+    [InlineData("relative/path")]
+    [InlineData(@"C:relative")]
+    [InlineData(@"\rooted-without-drive")]
+    public void RejectsRecordedPathsThatAreRelativeOnEitherOs(string relative)
+    {
+        var canonical = Utf8(ChatGptLatestLf.Replace(Repository, relative, StringComparison.Ordinal));
+
+        Assert.Throws<InvalidDataException>(() => AecInstructionBlock.ReadRepositoryBinding(canonical));
+    }
+
+    [Theory]
+    [InlineData("/Users/ferry/aec-data", "macos-arm64", "/")]
+    [InlineData(@"C:\Users\ferry\aec-data", "windows-x64", @"\")]
+    public void RecognizesStampedTargetsFromEitherOs(string recorded, string platform, string separator)
+    {
+        var authored = Utf8("Original instructions.\n");
+        var native = AecInstructionBlock.MergeForPortableTarget(
+            authored, Repository, platform, includeChatGptGuidance: false);
+        var nativeTarget = Path.Combine(Repository, "environment", "targets", platform, "codex", "AGENTS.md");
+        var recordedTarget = string.Join(separator, recorded, "environment", "targets", platform, "codex", "AGENTS.md");
+        var canonical = Utf8(Encoding.UTF8.GetString(native)
+            .Replace(nativeTarget, recordedTarget, StringComparison.Ordinal)
+            .Replace(Repository, recorded, StringComparison.Ordinal));
+
+        var binding = AecInstructionBlock.ReadRepositoryBinding(canonical);
+
+        Assert.Equal(recorded, binding?.Repository);
+        Assert.Equal(platform, binding?.Platform);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(authored)), binding?.TargetDigest);
+    }
+
     [Fact]
     public void InstructionsWithoutAManagedBlockHaveNoRepositoryBinding()
     {

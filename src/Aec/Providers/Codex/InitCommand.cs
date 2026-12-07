@@ -7,21 +7,16 @@ internal static class InitCommand
     public static int Run(
         string directoryPath,
         string codexHome,
-        bool forcePathChange,
+        TextReader input,
         TextWriter output,
-        TextWriter warning)
+        TextWriter warning,
+        string? guidedInstructionsFingerprint = null)
     {
         var targetWasMissing = !Directory.Exists(directoryPath);
         var isFreshTarget = IsFreshTarget(directoryPath);
         AecApplication.EnsureNoLinksInExistingPath(codexHome, "Codex home path");
         AecApplication.EnsureRealDirectory(codexHome, "Codex home");
         RuntimePathGuard.EnsureRuntimeOutsideRepository(directoryPath, codexHome);
-
-        if (isFreshTarget && forcePathChange)
-        {
-            throw new InvalidOperationException(
-                "--force-path-change requires an existing initialized repository.");
-        }
 
         var runtimePath = Path.Combine(codexHome, "AGENTS.md");
         EnsureGitIsAvailable();
@@ -47,27 +42,22 @@ internal static class InitCommand
                     directoryPath,
                     codexHome,
                     runtimePath,
-                    forcePathChange,
+                    input,
                     completed,
                     platform,
                     output,
-                    warning);
+                    warning,
+                    guidedInstructionsFingerprint);
             }
 
             return AttachCompletedRepository(
                 directoryPath,
                 codexHome,
                 runtimePath,
-                forcePathChange,
+                input,
                 completed,
                 output,
                 warning);
-        }
-
-        if (!isFreshTarget && forcePathChange)
-        {
-            throw new InvalidOperationException(
-                "--force-path-change requires an existing initialized repository, not a partial baseline.");
         }
 
         // Fresh and partial-baseline flows validate all managed runtime input before
@@ -197,7 +187,7 @@ internal static class InitCommand
         string repository,
         string codexHome,
         string runtimePath,
-        bool forcePathChange,
+        TextReader input,
         CompletedSnapshot completed,
         TextWriter output,
         TextWriter warning)
@@ -206,20 +196,13 @@ internal static class InitCommand
             completed.Binding.Repository,
             repository);
         var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Runtime target");
-        var runtimeBinding = pathMatches || runtime is null
+        var runtimeBinding = runtime is null
             ? null
             : AecInstructionBlock.ReadRepositoryBinding(runtime);
+        var existingRepository = runtimeBinding?.Repository ?? completed.Binding.Repository;
+        var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         var alreadyBoundLocally = !pathMatches && runtimeBinding is not null &&
-            AecInstructionBlock.RepositoryPathsEqual(runtimeBinding.Repository, repository);
-        if (!pathMatches && !forcePathChange && !alreadyBoundLocally)
-        {
-            throw new InvalidOperationException(
-                "Initialized AEC instructions are bound to a different data repository. " +
-                $"Recorded repository: {completed.Binding.Repository}. " +
-                $"Selected repository: {repository}. " +
-                "Confirm the path change, then rerun `aec codex init` with --force-path-change.");
-        }
-
+            !changesBinding;
         // Preflight both managed runtime inputs before installing the skill or
         // applying a local rebind; Apply repeats the reads before changing either file.
         var runtimeConfigPath = Path.Combine(codexHome, "config.toml");
@@ -238,6 +221,15 @@ internal static class InitCommand
             runtimeConfig,
             runtimeConfigPath,
             desiredPersonality);
+
+        if (changesBinding)
+        {
+            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            {
+                return 1;
+            }
+            LocalRepositoryBinding.EnsureUnchanged(repository, completed.Commit, runtimePath, runtime);
+        }
 
         if (alreadyBoundLocally)
         {
@@ -275,7 +267,14 @@ internal static class InitCommand
                 completed.Commit,
                 completed.Content,
                 completed.Config);
-            output.WriteLine("initialized");
+            if (changesBinding)
+            {
+                LocalRepositoryBinding.WriteChanged(repository, output);
+            }
+            else
+            {
+                output.WriteLine("initialized");
+            }
             return 0;
         }
 
@@ -304,7 +303,7 @@ internal static class InitCommand
             completed.Config,
             rebound);
 
-        output.WriteLine("initialized");
+        LocalRepositoryBinding.WriteChanged(repository, output);
         return 0;
     }
 
@@ -312,11 +311,12 @@ internal static class InitCommand
         string repository,
         string codexHome,
         string runtimePath,
-        bool forcePathChange,
+        TextReader input,
         CompletedSnapshot completed,
         string platform,
         TextWriter output,
-        TextWriter warning)
+        TextWriter warning,
+        string? guidedInstructionsFingerprint)
     {
         var target = CommittedTargetValidator.Read(repository, platform, AecIdentifiers.Codex);
         var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Runtime target");
@@ -331,17 +331,15 @@ internal static class InitCommand
             throw new InvalidOperationException(
                 "Codex runtime instructions are bound to a different AEC platform.");
         }
-        var canonicalPathMatches = AecInstructionBlock.RepositoryPathsEqual(
-            completed.Binding.Repository, repository);
-        if (!forcePathChange &&
-            ((!canonicalPathMatches && !locallyBound) ||
-             (runtimeBinding is not null && !locallyBound)))
+        var alreadyAttached = locallyBound && runtimeBinding!.Platform is not null;
+        if (!alreadyAttached && guidedInstructionsFingerprint is not null)
         {
-            throw new InvalidOperationException(
-                "Codex instructions record a different data repository. " +
-                "Confirm the local path change, then rerun `aec codex init` with --force-path-change.");
+            GuidedInitCommand.EnsureCapturedInstructions(repository, AecIdentifiers.Codex,
+                runtimePath, runtime, guidedInstructionsFingerprint, completed.Content);
         }
 
+        var existingRepository = runtimeBinding?.Repository ?? completed.Binding.Repository;
+        var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         var configPath = Path.Combine(codexHome, "config.toml");
         var runtimeConfig = AecApplication.ReadOptionalTextFile(configPath, "Runtime config");
         var personality = CodexPersonalityConfig.ReadCanonical(
@@ -350,9 +348,18 @@ internal static class InitCommand
         var configUpdate = CodexPersonalityConfig.PlanRuntimeUpdate(
             runtimeConfig, configPath, personality);
 
+        if (changesBinding)
+        {
+            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            {
+                return 1;
+            }
+            LocalRepositoryBinding.EnsureUnchanged(repository, completed.Commit, runtimePath, runtime);
+        }
+
         // A locally bound portable runtime belongs to status/apply, not init.
         // A legacy block is upgraded once so this enrollment uses its target.
-        if (locallyBound && runtimeBinding!.Platform is not null)
+        if (alreadyAttached)
         {
             AecSkillInstaller.Install(codexHome);
             VerifyEnrolledInputs(repository, completed, platform, target);
@@ -411,7 +418,14 @@ internal static class InitCommand
                 exception);
         }
 
-        output.WriteLine("initialized");
+        if (changesBinding)
+        {
+            LocalRepositoryBinding.WriteChanged(repository, output);
+        }
+        else
+        {
+            output.WriteLine("initialized");
+        }
         return 0;
     }
 
@@ -435,44 +449,27 @@ internal static class InitCommand
 
     internal static string ValidateCompletedRepositoryForEnrollment(
         string repository,
-        string targetRelativePath)
+        params string[] allowedEnrollmentPaths)
     {
         // Enrollment already checked this machine's runtime binding. The
         // committed canonical block may retain another machine's checkout path.
-        return LoadCompletedRepository(repository, targetRelativePath).Commit;
+        var history = ReadInitializationHistory(repository, required: true);
+        if (history.RootSubject == GuidedInitializationHistory.InitialCommitSubject)
+        {
+            ValidateCompletedWorktree(repository, allowedEnrollmentPaths);
+            return ValidateCompletedHistory(repository, history);
+        }
+
+        return LoadCompletedRepository(repository, allowedEnrollmentPaths, history).Commit;
     }
 
     private static CompletedSnapshot LoadCompletedRepository(
         string repository,
-        string? allowedEnrollmentTarget = null,
+        string[]? allowedEnrollmentPaths = null,
         InitializationHistory? history = null)
     {
-        AecApplication.EnsureRealDirectory(repository, "Repository");
-        var gitDirectory = Path.Combine(repository, ".git");
-        AecApplication.EnsureRealDirectory(gitDirectory, "Git directory");
         AecApplication.EnsureSourceDirectories(repository);
-        EnsureContainedGitMetadata(repository, gitDirectory);
-        BackupCommand.ValidateRepository(repository);
-        EnsureMainBranch(repository);
-        if (allowedEnrollmentTarget is null)
-        {
-            BackupCommand.EnsureNoChangesOutsideManagedSources(repository);
-        }
-        else
-        {
-            // A first enrollment leaves exactly one target uncommitted for review.
-            // A repeat invocation may inspect that same target, but nothing else.
-            var status = GitRepository.ReadWorktreeStatus(
-                repository,
-                "Git could not inspect enrollment changes", ignoreReplacementObjects: false, ".",
-                $":(top,exclude,literal){allowedEnrollmentTarget}");
-            if (status.Output.Length != 0)
-            {
-                throw new InvalidOperationException(
-                    "Repository has changes outside the selected enrollment target.");
-            }
-        }
-
+        ValidateCompletedWorktree(repository, allowedEnrollmentPaths);
         var commit = GitRepository.ResolveHeadCommit(repository);
         var files = CommittedFileReader.ReadCommittedFiles(repository, commit,
             (AecApplication.SourceRelativePath, "Canonical source"),
@@ -487,13 +484,60 @@ internal static class InitCommand
                 "Canonical instructions do not contain a supported initialized AEC block.");
 
         history ??= ReadInitializationHistory(repository, required: true);
+        if (!string.Equals(commit, ValidateCompletedHistory(repository, history), StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Repository HEAD changed while completed initialization was inspected.");
+        }
+
+        return new CompletedSnapshot(commit, content, config, binding);
+    }
+
+    private static void ValidateCompletedWorktree(string repository, string[]? allowedEnrollmentPaths)
+    {
+        AecApplication.EnsureRealDirectory(repository, "Repository");
+        var gitDirectory = Path.Combine(repository, ".git");
+        AecApplication.EnsureRealDirectory(gitDirectory, "Git directory");
+        EnsureContainedGitMetadata(repository, gitDirectory);
+        BackupCommand.ValidateRepository(repository);
+        EnsureMainBranch(repository);
+        if (allowedEnrollmentPaths is null)
+        {
+            BackupCommand.EnsureNoChangesOutsideManagedSources(repository);
+        }
+        else
+        {
+            // Enrollment can leave a target and an empty policy uncommitted for review.
+            var status = GitRepository.ReadWorktreeStatus(
+                repository,
+                "Git could not inspect enrollment changes", ignoreReplacementObjects: false,
+                [".", .. allowedEnrollmentPaths.Select(path => $":(top,exclude,literal){path}")]);
+            if (status.Output.Length != 0)
+            {
+                throw new InvalidOperationException(
+                    "Repository has changes outside the selected enrollment target.");
+            }
+        }
+    }
+
+    private static string ValidateCompletedHistory(string repository, InitializationHistory history)
+    {
+        var commit = GitRepository.ResolveHeadCommit(repository);
         if (history.Commits.Length != 0 &&
             !string.Equals(history.Commits[^1], commit, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
                 "Repository HEAD changed while completed initialization was inspected.");
         }
-        ValidateInitializationHistory(repository, history);
+
+        if (history.RootSubject == GuidedInitializationHistory.InitialCommitSubject)
+        {
+            GuidedInitializationHistory.ValidateRoot(repository, history.Commits[0]);
+        }
+        else
+        {
+            ValidateInitializationHistory(repository, history);
+        }
 
         // Pin the inspected snapshot after all history checks so a concurrent checkout
         // cannot silently redirect the later attachment apply.
@@ -505,7 +549,7 @@ internal static class InitCommand
         }
 
         EnsureMainBranch(repository);
-        return new CompletedSnapshot(commit, content, config, binding);
+        return commit;
     }
 
     internal static void ValidateInitializationHistory(string repository)
@@ -535,7 +579,7 @@ internal static class InitCommand
     private static InitializationHistory? FindCompletedInitializationHistory(string repository)
     {
         var history = ReadInitializationHistory(repository, required: false);
-        return history.RootSubject == LegacyInitializedRootSubject ||
+        return history.RootSubject is LegacyInitializedRootSubject or GuidedInitializationHistory.InitialCommitSubject ||
             (history.Commits.Length >= 2 && IsBackupRootSubject(history.RootSubject))
             ? history
             : null;
@@ -687,7 +731,7 @@ internal static class InitCommand
         }
     }
 
-    private static byte[] ReadBoundedBlob(
+    internal static byte[] ReadBoundedBlob(
         string repository,
         string objectId,
         string label)
@@ -1025,7 +1069,7 @@ internal static class InitCommand
             : commit;
     }
 
-    private static void EnsureRootCommit(byte[] commitObject)
+    internal static void EnsureRootCommit(byte[] commitObject)
     {
         var remaining = commitObject.AsSpan();
         while (true)
@@ -1092,7 +1136,7 @@ internal static class InitCommand
         }
     }
 
-    private static Dictionary<string, GitTreeEntry> ReadTreeEntries(
+    internal static Dictionary<string, GitTreeEntry> ReadTreeEntries(
         string repository,
         string commit)
     {
@@ -1318,7 +1362,7 @@ internal static class InitCommand
 
     private sealed record InitializationHistory(string[] Commits, string? RootSubject);
 
-    private sealed record GitTreeEntry(string ObjectId);
+    internal sealed record GitTreeEntry(string ObjectId);
 
     private enum BaselineFormat
     {

@@ -68,24 +68,33 @@ Propose the source of each rule for review: shared across enrolled harnesses,
 platform-specific paths/OS policy, or Copilot-only overlay. Never infer a
 split from existing `copilot-instructions.md`.
 
-After all three authored sources are reviewed and committed, enroll Copilot
-on the current platform only with authorization:
+After reviewing and committing the shared instructions, Copilot overlay, and any
+existing platform policy, enroll Copilot on the current platform with authorization:
 
 ```text
 aec copilot init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
 ```
 
-Enrollment creates only the portable target: no runtime write, commit, or
-push. Review it before a separate commit. For later approved source changes,
+Enrollment prepares the portable target and can create an empty policy on a
+platform with no committed policy history. It performs no runtime write,
+staging, commit, or push. Review the generated files before a separate commit.
+For later approved source changes,
 show affected targets, run `aec render --repo ABSOLUTE_PATH`, then review and
 separately approve the source/target commit. `render` does not touch runtime
 or Git history. Ordinary `status`/`backup`/`apply` require the enrolled,
 committed target; stop if enrollment is absent.
 
-Ordinary Copilot initialization:
+For normal machine setup, use `aec init --repo ABSOLUTE_PATH`. When setup
+completes, guided init applies committed targets to the attached harnesses.
+Obtain the user's deployment approval before running or resuming guided init.
+Obtain approval before answering any enrollment or path confirmation prompt.
+If setup pauses, review the listed files and obtain approval for any setup
+commit before continuing.
+
+For targeted Copilot setup:
 
 ```text
-aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH] [--force-path-change]
+aec copilot init --repo ABSOLUTE_PATH [--home ABSOLUTE_PATH]
 ```
 
 Copilot home resolves from `--home`, absolute `COPILOT_HOME`, then
@@ -95,8 +104,8 @@ With an implicit home, init stops if implicit Codex is bound to another data
 checkout. An explicit custom-home flag is outside this cross-harness check;
 keep both harnesses on one checkout yourself.
 For a pulled checkout whose committed Copilot source records another machine's
-path, stop and ask before rerunning init with `--force-path-change`. This binds
-only the local runtime block, without a path-only repository commit. A
+path, obtain explicit user confirmation before supplying `yes` to init.
+Confirmed init changes the local runtime binding and keeps Git history intact. A
 conflicting implicit Codex checkout still stops.
 
 Read-only comparison with the committed current-platform target and local AEC
