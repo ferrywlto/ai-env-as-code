@@ -852,8 +852,8 @@ public static class AecApplication
               platform: local paths or OS rules
               provider: one harness's mechanics
             Init guides local harness setup from an empty directory or an existing AEC data repository.
-            Completed setup applies committed instructions to the attached harnesses.
-            Review and approve first-time setup before AEC commits and applies instructions.
+            First-time setup prepares instructions and personal skills for review and commit.
+            Completed setup applies committed instructions and personal skills to the attached harnesses.
             """;
 
         output.WriteLine(usage.ReplaceLineEndings(output.NewLine));

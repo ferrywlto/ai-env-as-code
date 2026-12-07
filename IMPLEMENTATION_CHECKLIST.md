@@ -2,6 +2,14 @@
 
 ## Current progress
 
+- [x] **Back up and apply personal skills through guided init.**
+  [#54](https://github.com/ferrywlto/ai-env-as-code/issues/54) includes personal
+  skills in first-machine review and deploys committed skills to attached
+  harnesses after setup. Both path rebinding and skill replacement prompts
+  show the accepted answers. On macOS ARM64, the 398-test unit and guided
+  skills run and 120 focused path and provider tests passed. Ferry approved
+  the implementation. The PowerShell attachment fixture awaits a Windows run.
+  The issue stays open until the pull request merges.
 - [x] **Apply committed instructions when guided init completes.**
   [#51](https://github.com/ferrywlto/ai-env-as-code/issues/51) uses the shared
   apply workflow after existing-repository setup finishes. On macOS ARM64,

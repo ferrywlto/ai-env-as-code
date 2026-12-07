@@ -205,13 +205,15 @@ Git may use any host; AEC does not perform the transport. On another machine:
    or activate it.
 2. Run `aec init --repo ABSOLUTE_PATH`. It detects the default Codex and Copilot
    homes and uses their committed current-platform targets. If a target is
-   missing, it offers enrollment. If the recorded checkout path differs, enter
-   `yes` at the confirmation prompt. Attachment updates local runtime files
-   while preserving committed canonical files and Git HEAD. A conflicting
-   implicit harness binding still stops setup. When enrollment pauses for review,
+   missing, it offers enrollment. If the recorded checkout path differs, the
+   prompt shows both paths and accepts `yes` to proceed or `no` to decline.
+   Attachment updates local runtime files while preserving committed canonical
+   files and Git HEAD. A conflicting implicit harness binding still stops
+   setup. When enrollment pauses for review,
    review and commit the listed files, then rerun init. When setup completes,
-   init runs apply for the providers it attached. For custom homes, set
-   `CODEX_HOME` or `COPILOT_HOME` before running init.
+   init applies the attached providers' instructions and the committed personal
+   skills. It asks before replacing local skill directories. For custom homes,
+   set `CODEX_HOME` or `COPILOT_HOME` before running init.
 3. Verify each enrolled provider with `aec codex status --repo ABSOLUTE_PATH`
    or `aec copilot status --repo ABSOLUTE_PATH`. Both machines share committed
    authored text, and each runtime block names its own checkout. Initial apply
@@ -388,6 +390,10 @@ runs both provider skill removal commands, then removes that executable and
 helper on success. Other AEC binaries and runtime and Git data are preserved.
 
 ## Personal skills
+
+[Guided init](#guided-init) captures personal skills during first-machine
+setup and applies the committed collection when machine setup completes. Use
+the standalone commands for later skill maintenance.
 
 ```text
 aec skills backup --repo ABSOLUTE_PATH
@@ -602,17 +608,21 @@ homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` an
    detected harness. You can choose Codex, Copilot, or both.
 2. Review the listed files. AEC prepares a local Git repository with baseline
    copies of existing instructions, shared instructions, a platform policy,
-   provider overlays, and targets for the selected harnesses. Add the instructions
-   you want to carry forward to the appropriate shared, platform, or provider
-   source.
+   provider overlays, and targets for the selected harnesses. It also captures
+   personal skills from the existing Codex and Copilot CLI skill directories
+   into `environment/skills/`. If AEC asks you to resolve a skill name conflict,
+   enter `codex` or `copilot` to choose the source. Review the captured skills
+   and add instructions to the appropriate shared, platform, or provider source.
 3. Rerun `aec init --repo ABSOLUTE_PATH` to regenerate the targets. Review the
-   listed files, then enter `yes` at the confirmation prompt to commit and apply
-   the setup. You can decline and rerun init to continue editing and reviewing
-   your drafts.
-4. For later changes, use `aec apply --repo ABSOLUTE_PATH` to deploy committed
-   targets. Configure and publish to a Git remote yourself if you want to share
-   the data repository across machines. See the
+   listed instruction and skill files, then enter `yes` to commit the setup and
+   apply it. You can decline and rerun init to continue editing and reviewing
+   your drafts. If applying the committed skills would replace local copies,
+   init lists the directories and asks for confirmation.
+4. Configure and publish to a Git remote yourself if you want to share the
+   data repository across machines. See the
    [two-checkout workflow](#sharing-migrated-instructions-between-machines).
+   For later updates, use `aec apply` for committed instructions and
+   `aec skills apply` for committed personal skills.
 
 If live instructions change after AEC captures the baseline, guided setup
 stops before committing or overwriting the changed file. Save the edits
@@ -628,7 +638,12 @@ AEC attaches installed harnesses with committed current-platform targets, then
 asks which remaining harnesses to enroll. When a baseline, authored source, or
 target needs review, the command lists the paths and pauses. Review and commit
 those files, then rerun init to continue. When setup completes, it automatically
-runs apply for the attached harnesses using their committed targets.
+applies the attached harnesses' committed targets and deploys the committed
+[personal skills](#personal-skills). If committed skills differ from local
+copies, init lists the skill directories it would replace. Enter `yes` to
+approve replacement. If you decline, completed instruction setup stays in
+place and you can rerun init to apply the skills later. Unrelated local skills
+are preserved.
 
 Provider-specific init remains available for targeted setup. When called
 directly, it recommends guided init for ordinary machine setup. ChatGPT uses a
@@ -835,9 +850,10 @@ It upgrades a locally bound legacy block once, but preserves an already-portable
 runtime on repeat init. A dirty or stale target, wrong runtime platform, or
 conflicting other implicit harness stops before runtime changes.
 
-When the paths differ, ordinary `init` displays both paths and waits for `yes`.
-Declining or reaching the end of input exits with code 1 before writes. A confirmed Codex
-attachment preserves every non-AEC byte and the existing provider-neutral or
+When the paths differ, ordinary `init` displays both paths and prompts for
+`yes` or `no`. Declining or reaching the end of input exits with code 1
+before writes. A confirmed Codex attachment preserves every non-AEC byte
+and the existing provider-neutral or
 ChatGPT-aware block type, then binds only this machine's runtime block to the
 selected path. It does not rewrite canonical bytes, create a path-only commit,
 or push. Another machine may use a different local path for its clone without
@@ -969,10 +985,11 @@ repository. AEC captures the existing runtime instruction file when the canonica
 file is first absent, prepends its Copilot-specific managed block while preserving
 all non-AEC bytes, and installs only the bundled `SKILL.md`. When a recognized
 canonical file exists without an enrolled target, a repeat `init` applies it
-back to the selected runtime path. A path mismatch asks for `yes` before
-rebinding. For a clean, committed canonical file in a pulled checkout, confirmed
-init changes only this machine's runtime AEC block. Canonical bytes and Git
-`HEAD` remain unchanged. A subsequent run skips confirmation for the same binding.
+back to the selected runtime path. A path mismatch displays both paths and
+asks for `yes` or `no` before rebinding. For a clean, committed canonical file
+in a pulled checkout, confirmed init changes only this machine's runtime AEC
+block. Canonical bytes and Git `HEAD` remain unchanged. A subsequent run skips
+confirmation for the same binding.
 Once the current-platform Copilot target is committed, ordinary `init` validates
 it against committed shared, platform, and Copilot-authored sources, then uses it
 instead of legacy canonical instruction bytes for runtime attachment. The local

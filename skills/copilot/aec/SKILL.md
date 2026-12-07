@@ -84,10 +84,12 @@ separately approve the source/target commit. `render` does not touch runtime
 or Git history. Ordinary `status`/`backup`/`apply` require the enrolled,
 committed target; stop if enrollment is absent.
 
-For normal machine setup, use `aec init --repo ABSOLUTE_PATH`. When setup
-completes, guided init applies committed targets to the attached harnesses.
+For normal machine setup, use `aec init --repo ABSOLUTE_PATH`. First-machine
+setup captures personal skills for review alongside instructions. When setup
+completes, guided init applies committed targets and skills to the attached harnesses.
 Obtain the user's deployment approval before running or resuming guided init.
-Obtain approval before answering any enrollment or path confirmation prompt.
+Ask the user which skill copy to keep when names conflict. Obtain approval
+before confirming enrollment, a path change, or replacement of local skills.
 If setup pauses, review the listed files and obtain approval for any setup
 commit before continuing.
 
