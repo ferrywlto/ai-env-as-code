@@ -28,7 +28,12 @@ internal static class GuidedInitializationHistory
         var commit = GitRepository.ReadCommitObject(repository, root, "Git could not inspect the guided setup root");
         InitCommand.EnsureRootCommit(commit);
         var entries = InitCommand.ReadTreeEntries(repository, root);
-        ValidateFiles(entries.Keys, path =>
+        if (entries.Keys.Any(PersonalSkillsCommand.IsCanonicalSkillFile))
+        {
+            PersonalSkillsCommand.ValidateSetupSkills(repository, root);
+        }
+
+        ValidateFiles(entries.Keys.Where(path => !PersonalSkillsCommand.IsCanonicalSkillFile(path)), path =>
             InitCommand.ReadBoundedBlob(repository, entries[path].ObjectId, $"guided setup file {path}"));
     }
 

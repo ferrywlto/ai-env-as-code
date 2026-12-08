@@ -82,12 +82,12 @@ aec init --repo ABSOLUTE_PATH
 
 AEC checks the default Codex and Copilot homes, including overrides from
 `CODEX_HOME` and `COPILOT_HOME`. For an empty directory, choose which harnesses
-to enroll, edit the prepared instruction sources, and rerun init. Review the
-generated targets before approving the commit and apply. For an existing
-repository, init attaches committed current-platform targets and automatically
-applies them when setup finishes. It offers to prepare missing targets for
-review. Use `aec apply --repo ABSOLUTE_PATH` to
-deploy later committed changes together. See the [setup guide](docs/reference.md#guided-init).
+to enroll, edit the prepared instruction sources, review the captured personal
+skills in `environment/skills/`, and rerun init. Review the listed files before
+approving the setup commit. For an existing repository, init offers to prepare
+missing targets for review. When setup finishes, init applies committed
+current-platform targets and personal skills. It asks for confirmation before
+replacing local skill directories. See the [setup guide](docs/reference.md#guided-init).
 
 For an existing 1.x repository, the explicitly authorized
 `aec migrate 2.0 --repo ABSOLUTE_PATH` prepares sources, waits for exact `DONE`,

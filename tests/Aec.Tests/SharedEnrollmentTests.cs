@@ -86,6 +86,98 @@ public sealed class SharedEnrollmentTests
     }
 
     [Fact]
+    public void GuidedInitCapturesAndCommitsReviewedPersonalSkills()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        var codex = WriteSkill(layout.CodexHome, "shared-test", "Codex copy");
+        var copilot = WriteSkill(layout.CopilotHome, "shared-test", "Copilot copy");
+        _ = WriteSkill(layout.CodexHome, "codex-test", "Codex-only copy");
+        _ = WriteSkill(layout.CopilotHome, "copilot-test", "Copilot-only copy");
+        const string asset = "asset[1].bin";
+        byte[] payload = [0, 255, 13, 10];
+        var sourceAsset = Path.Combine(Path.GetDirectoryName(copilot)!, asset);
+        File.WriteAllBytes(sourceAsset, payload);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(sourceAsset, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var noSource = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\nyes\n");
+        Assert.Equal(1, noSource.ExitCode);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(layout.Repository));
+
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\nyes\ncopilot\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+        Assert.Contains("Keep which copy? [codex/copilot]", draft.Output, StringComparison.Ordinal);
+        Assert.Contains("environment/skills/shared-test/" + asset, draft.Output, StringComparison.Ordinal);
+        AssertUncommittedGuidedSetup(layout.Repository);
+        var draftManifest = Path.Combine(layout.Repository, "environment", "skills", "shared-test", "SKILL.md");
+        Assert.Contains("Copilot copy", File.ReadAllText(draftManifest), StringComparison.Ordinal);
+        File.AppendAllText(draftManifest, "Reviewed edit.\n");
+        GitProcess.RunRequired(layout.Repository, "Could not set fixture file mode", "config", "core.filemode", "false");
+        var gitInfo = Path.Combine(layout.Repository, ".git", "info");
+        Directory.CreateDirectory(gitInfo);
+        File.AppendAllText(Path.Combine(gitInfo, "exclude"), "\n*.bin\n");
+
+        var declined = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\nno\n");
+        Assert.Equal(1, declined.ExitCode);
+        Assert.Contains("Apply cancelled", declined.Error, StringComparison.Ordinal);
+        Assert.Contains("Codex copy", File.ReadAllText(codex), StringComparison.Ordinal);
+        Assert.DoesNotContain("Reviewed edit", File.ReadAllText(copilot), StringComparison.Ordinal);
+        var head = layout.Head();
+        var treeEntry = TestGit.Run(layout.Repository, "ls-tree", "HEAD", "--", "environment/skills/shared-test/" + asset);
+        Assert.StartsWith(OperatingSystem.IsWindows() ? "100644 blob " : "100755 blob ", treeEntry.Output,
+            StringComparison.Ordinal);
+        Assert.Empty(TestGit.Run(layout.Repository, "status", "--porcelain").Output);
+
+        var resumed = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(resumed.ExitCode == 0, resumed.Error);
+        Assert.Contains("Reviewed edit", File.ReadAllText(codex), StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(draftManifest), File.ReadAllBytes(copilot));
+        Assert.Equal(payload, File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(codex)!, asset)));
+        Assert.True(File.Exists(Path.Combine(layout.CodexHome, "skills", "copilot-test", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(layout.CopilotHome, "skills", "codex-test", "SKILL.md")));
+        Assert.Equal(head, layout.Head());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("no\n")]
+    public void GuidedInitAppliesCommittedSkillsOnAttachmentAfterConfirmation(string refusal)
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        var source = WriteSkill(layout.CodexHome, "attached-test", "Committed copy");
+        var draft = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+        var approved = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(approved.ExitCode == 0, approved.Error);
+
+        var root = Path.GetDirectoryName(layout.Repository)!;
+        var clone = Path.Combine(root, "skills-clone");
+        var cloneHome = Path.Combine(root, "new-codex-home");
+        CloneWithoutConversion(layout.Repository, clone);
+        var conflicting = WriteSkill(cloneHome, "attached-test", "Local copy");
+        var unrelated = WriteSkill(cloneHome, "unrelated-test", "Unrelated copy");
+
+        var declined = RunGuided(clone, cloneHome, layout.CopilotHome, "yes\n" + refusal);
+        Assert.Equal(1, declined.ExitCode);
+        Assert.Contains("Apply these skill changes? [yes/no]", declined.Output, StringComparison.Ordinal);
+        Assert.Contains(Path.GetDirectoryName(conflicting)!, declined.Output, StringComparison.Ordinal);
+        Assert.Contains("Local copy", File.ReadAllText(conflicting), StringComparison.Ordinal);
+
+        var applied = RunGuided(clone, cloneHome, layout.CopilotHome, "yes\n");
+        Assert.True(applied.ExitCode == 0, applied.Error);
+        Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(conflicting));
+        Assert.Contains("Unrelated copy", File.ReadAllText(unrelated), StringComparison.Ordinal);
+
+        var repeat = RunGuided(clone, cloneHome, layout.CopilotHome, "");
+        Assert.True(repeat.ExitCode == 0, repeat.Error);
+        Assert.DoesNotContain("Apply these skill changes?", repeat.Output, StringComparison.Ordinal);
+        Assert.Equal(layout.Head(), TestGit.Run(clone, "rev-parse", "HEAD").Output.Trim());
+        Assert.Empty(TestGit.Run(clone, "status", "--porcelain").Output);
+    }
+
+    [Fact]
     public void GuidedInitResumesEmptyRepositoryReviewWithoutOverwritingAuthorEdits()
     {
         using var layout = new EnrollmentLayout(seedHistory: false);
@@ -105,6 +197,25 @@ public sealed class SharedEnrollmentTests
         Assert.Equal(baselineBefore, File.ReadAllBytes(baseline));
         AssertUncommittedGuidedSetup(layout.Repository);
         Assert.Empty(Directory.EnumerateFileSystemEntries(layout.CodexHome));
+    }
+
+    [Fact]
+    public void GuidedInitCapturesSkillsWhenResumingAnOlderInstructionDraft()
+    {
+        using var layout = new EnrollmentLayout(seedHistory: false);
+        var prepared = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "yes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        GitProcess.RunRequired(layout.Repository, "Could not simulate an older draft",
+            "config", "--local", "--unset", "aec.guidedInitSkillsCaptured");
+        var local = WriteSkill(layout.CodexHome, "older-draft-test", "Local skill");
+
+        var review = RunGuided(layout.Repository, layout.CodexHome, layout.CopilotHome, "");
+
+        Assert.True(review.ExitCode == 0, review.Error);
+        const string skillPath = "environment/skills/older-draft-test/SKILL.md";
+        Assert.Contains(skillPath, review.Output, StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(local), File.ReadAllBytes(Path.Combine(layout.Repository, skillPath)));
+        AssertUncommittedGuidedSetup(layout.Repository);
     }
 
     [Theory]
@@ -538,6 +649,15 @@ public sealed class SharedEnrollmentTests
     private static CommandResult RunGuided(string repository, string codexHome, string copilotHome, string input) =>
         RunWithHarnessHomes(codexHome, copilotHome, input, "init", "--repo", repository);
 
+    private static string WriteSkill(string home, string name, string body)
+    {
+        var directory = Path.Combine(home, "skills", name);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "SKILL.md");
+        File.WriteAllText(path, $"---\nname: {name}\n---\n{body}\n");
+        return path;
+    }
+
     private static CommandResult RunWithHarnessHomes(
         string codexHome, string copilotHome, string input, params string[] arguments)
     {
@@ -628,7 +748,7 @@ public sealed class SharedEnrollmentTests
         var attached = TestApplication.Run(confirmation, provider, "init", "--repo", pulled, "--home", secondHome);
         Assert.True(attached.ExitCode == 0, attached.Error);
         Assert.Equal(
-            $"AEC was bind to {layout.Repository}, do you want to use {pulled} for this local setup?{Environment.NewLine}" +
+            $"AEC was bound to {layout.Repository}, do you want to use {pulled} for this local setup? [yes/no]{Environment.NewLine}" +
             $"This machine is now bound to the AEC data repository at {pulled}.{Environment.NewLine}",
             attached.Output);
         var runtimePath = Path.Combine(secondHome, provider == "codex"

@@ -1404,7 +1404,7 @@ public sealed class InitTests
     }
 
     private static string PathChangePrompt(string existing, string selected) =>
-        $"AEC was bind to {existing}, do you want to use {selected} for this local setup?{Environment.NewLine}";
+        $"AEC was bound to {existing}, do you want to use {selected} for this local setup? [yes/no]{Environment.NewLine}";
 
     private static CommandResult Run(string target, string codexHome, string answer = "") =>
         TestApplication.Run(new StringReader(answer), "codex", "init",
