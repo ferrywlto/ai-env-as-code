@@ -90,7 +90,7 @@ try {
         }
 
         $initArguments = @($name, 'init', '--repo', $repo)
-        $prompt = "AEC was bind to $recorded, do you want to use $repo for this local setup?"
+        $prompt = "AEC was bound to $recorded, do you want to use $repo for this local setup? [yes/no]"
         foreach ($inputCase in @(
             @{ Name = 'no'; Lines = @('no') },
             @{ Name = 'EOF'; Lines = @() }

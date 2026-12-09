@@ -4,7 +4,7 @@ namespace Aec;
 
 internal static class PersonalSkillsCommand
 {
-    private const string CanonicalDirectory = "environment/skills";
+    internal const string CanonicalDirectory = "environment/skills";
     private const string Manifest = "SKILL.md";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -32,14 +32,15 @@ internal static class PersonalSkillsCommand
 
         RequireSeparateRoots(repository, codex is null ? null : codexHome, copilot is null ? null : copilotHome);
         var canonical = ReadCommittedSkills(repository, commit);
-        if (command == "backup")
+        if (command == "apply")
         {
-            CheckSkillRoot(Path.Combine(repository, CanonicalDirectory));
+            Apply(repository, commit, canonical, codex, copilot, input, output);
+            return 0;
         }
 
-        var changes = command == "backup"
-            ? PlanBackup(repository, commit, canonical, codex, copilot, input, output)
-            : PlanApply(canonical, codex, copilot, input, output);
+        CheckSkillRoot(Path.Combine(repository, CanonicalDirectory));
+        CheckIndex(repository, commit);
+        var changes = PlanBackup(repository, canonical, codex, copilot, input, output);
         if (changes.Count == 0)
         {
             output.WriteLine("unchanged");
@@ -48,28 +49,112 @@ internal static class PersonalSkillsCommand
 
         Publish(changes, () =>
         {
-            if (GitRepository.ResolveHeadCommit(repository) != commit)
-            {
-                throw new InvalidOperationException("Git HEAD changed while planning the skill operation. Run it again.");
-            }
-
-            if (command == "backup")
-            {
-                CheckIndex(repository, commit);
-            }
+            RequireHead(repository, commit);
+            CheckIndex(repository, commit);
         }, output);
 
-        output.WriteLine(command == "backup"
-            ? $"Prepared {changes.Count} skill(s). Review and commit {CanonicalDirectory}."
-            : $"Applied {changes.Count} skill installation(s).");
+        output.WriteLine($"Prepared {changes.Count} skill(s). Review and commit {CanonicalDirectory}.");
         return 0;
     }
 
-    private static List<Change> PlanBackup(
-        string repository, string commit, Dictionary<string, Skill> canonical,
+    internal static void CaptureSetupDraft(string repository, string? codexHome, string? copilotHome,
+        TextReader input, TextWriter output, Action? prepareRepository)
+    {
+        var codex = codexHome is null ? null : FindSkillRoot(codexHome, "Codex", output);
+        var copilot = copilotHome is null ? null : FindSkillRoot(copilotHome, "Copilot", output);
+        RequireSeparateRoots(repository, codex is null ? null : codexHome, copilot is null ? null : copilotHome);
+        CheckSkillRoot(Path.Combine(repository, CanonicalDirectory));
+        var changes = PlanBackup(repository, new(StringComparer.Ordinal), codex, copilot, input, output);
+        prepareRepository?.Invoke();
+        Publish(changes, () =>
+        {
+            if (GitRepository.InspectOptionalHeadCommit(repository, ignoreReplacementObjects: true).ExitCode != 1)
+            {
+                throw new InvalidOperationException("Repository HEAD changed during setup. Rerun aec init.");
+            }
+        }, output);
+    }
+
+    internal static Dictionary<string, SkillFile> ReadSetupDraft(string repository)
+    {
+        var root = Path.Combine(repository, CanonicalDirectory);
+        CheckSkillRoot(root);
+        Dictionary<string, SkillFile> files = new(StringComparer.Ordinal);
+        if (!Directory.Exists(root))
+        {
+            if (File.Exists(root))
+            {
+                throw new InvalidDataException($"Expected a canonical skills directory: {root}");
+            }
+
+            return files;
+        }
+
+        foreach (var path in Directory.EnumerateFileSystemEntries(root).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(path);
+            CheckName(name);
+            var skill = ReadSkill(path) ??
+                throw new InvalidDataException($"Expected a canonical skill directory: {path}");
+            CheckManifest(name, skill);
+            _ = Render(skill, codex: true);
+            foreach (var (relativePath, file) in skill.Files)
+            {
+                files.Add($"{CanonicalDirectory}/{name}/{relativePath}", file);
+            }
+        }
+
+        return files;
+    }
+
+    internal static bool IsCanonicalSkillFile(string path) =>
+        path.StartsWith(CanonicalDirectory + "/", StringComparison.Ordinal);
+
+    internal static void ValidateSetupSkills(string repository, string commit) =>
+        _ = ReadCommittedSkills(repository, commit);
+
+    internal static void ApplySetupSkills(string repository, string commit, string? codexHome, string? copilotHome,
+        TextReader input, TextWriter output)
+    {
+        RequireHead(repository, commit);
+        var canonical = ReadCommittedSkills(repository, commit);
+        if (canonical.Count == 0)
+        {
+            return;
+        }
+
+        var codex = codexHome is null ? null : FindSkillRoot(codexHome, "Codex", output);
+        var copilot = copilotHome is null ? null : FindSkillRoot(copilotHome, "Copilot", output);
+        RequireSeparateRoots(repository, codex is null ? null : codexHome, copilot is null ? null : copilotHome);
+        Apply(repository, commit, canonical, codex, copilot, input, output);
+    }
+
+    private static void Apply(string repository, string commit, Dictionary<string, Skill> canonical,
         string? codex, string? copilot, TextReader input, TextWriter output)
     {
-        CheckIndex(repository, commit);
+        var changes = PlanApply(canonical, codex, copilot, input, output);
+        if (changes.Count == 0)
+        {
+            output.WriteLine("unchanged");
+            return;
+        }
+
+        Publish(changes, () => RequireHead(repository, commit), output);
+        output.WriteLine($"Applied {changes.Count} skill installation(s).");
+    }
+
+    private static void RequireHead(string repository, string commit)
+    {
+        if (GitRepository.ResolveHeadCommit(repository) != commit)
+        {
+            throw new InvalidOperationException("Git HEAD changed while planning the skill operation. Run it again.");
+        }
+    }
+
+    private static List<Change> PlanBackup(
+        string repository, Dictionary<string, Skill> canonical,
+        string? codex, string? copilot, TextReader input, TextWriter output)
+    {
         var codexSkills = ReadRuntimeSkills(codex);
         var copilotSkills = ReadRuntimeSkills(copilot);
         var root = Path.Combine(repository, CanonicalDirectory);
@@ -556,7 +641,7 @@ internal static class PersonalSkillsCommand
         internal Dictionary<string, SkillFile> Files { get; } = new(StringComparer.Ordinal);
     }
 
-    private sealed record SkillFile(byte[] Bytes, bool Executable);
+    internal sealed record SkillFile(byte[] Bytes, bool Executable);
     private sealed record Change(
         string Destination, Skill? Before, Skill After, string? BackupSource = null, Skill? SourceSnapshot = null);
 

@@ -33,7 +33,7 @@ public sealed class GitRoundTripTests
         using var confirmation = new StringReader("yes\n");
         var attached = Success(layout.Run(layout.CheckoutB, layout.HomeB, "init", confirmation));
         Assert.Equal(
-            $"AEC was bind to {layout.CheckoutA}, do you want to use {layout.CheckoutB} for this local setup?{Environment.NewLine}" +
+            $"AEC was bound to {layout.CheckoutA}, do you want to use {layout.CheckoutB} for this local setup? [yes/no]{Environment.NewLine}" +
             $"This machine is now bound to the AEC data repository at {layout.CheckoutB}.{Environment.NewLine}",
             attached.Output);
         var configB = File.ReadAllBytes(configPathB);

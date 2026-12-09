@@ -2,12 +2,14 @@
 
 ## Current progress
 
-- [x] **Refresh the AEC 3.2 documentation and landing page.**
-  [#37](https://github.com/ferrywlto/ai-env-as-code/issues/37) covers the
-  install and apply workflow, personal skill commands, and platform verification.
-  Ferry approved the initial documentation. The follow-up documents build
-  prerequisites, Linux ARM64 harness verification, and Windows x64 install
-  and skill verification.
+- [x] **Back up and apply personal skills through guided init.**
+  [#54](https://github.com/ferrywlto/ai-env-as-code/issues/54) includes personal
+  skills in first-machine review and deploys committed skills to attached
+  harnesses after setup. Both path rebinding and skill replacement prompts
+  show the accepted answers. On macOS ARM64, the 398-test unit and guided
+  skills run and 120 focused path and provider tests passed. Ferry approved
+  the implementation. The PowerShell attachment fixture awaits a Windows run.
+  The issue stays open until the pull request merges.
 - [x] **Apply committed instructions when guided init completes.**
   [#51](https://github.com/ferrywlto/ai-env-as-code/issues/51) uses the shared
   apply workflow after existing-repository setup finishes. On macOS ARM64,
@@ -48,6 +50,12 @@
   the missing-linker guidance, AEC skill invocation in Windows Codex, and Git
   on the PATH inherited by Codex. The Windows instructions and verification
   evidence await final review in [PR #38](https://github.com/ferrywlto/ai-env-as-code/pull/38).
+- [x] **Refresh the AEC 3.2 documentation and landing page.**
+  [#37](https://github.com/ferrywlto/ai-env-as-code/issues/37) covers the
+  install and apply workflow, personal skill commands, and platform verification.
+  Ferry approved the initial documentation. The follow-up documents build
+  prerequisites, Linux ARM64 harness verification, and Windows x64 install
+  and skill verification.
 - [x] **Apply committed instructions across enrolled providers.**
   [#35](https://github.com/ferrywlto/ai-env-as-code/issues/35) merged in
   [PR #36](https://github.com/ferrywlto/ai-env-as-code/pull/36). Ferry verified

@@ -6,6 +6,7 @@ internal static class GuidedInitCommand
 {
     private const string SharedSource = "environment/shared/instructions.md";
     private const string DraftProvidersKey = "aec.guidedInitProviders";
+    private const string DraftSkillsCapturedKey = "aec.guidedInitSkillsCaptured";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static int Run(string repository, TextReader input, TextWriter output, TextWriter warning)
@@ -54,8 +55,11 @@ internal static class GuidedInitCommand
 
             if (selected.Count != 0)
             {
-                var files = PrepareDraft(repository, selected.ToArray(), platform, policy, isEmpty: true);
-                WriteDraftReview(files.Keys, output);
+                var draftHarnesses = selected.ToArray();
+                var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                CaptureDraftSkills(repository, draftHarnesses, input, output,
+                    () => files = PrepareDraft(repository, draftHarnesses, platform, policy, isEmpty: true));
+                WriteDraftReview(files.Keys.Concat(PersonalSkillsCommand.ReadSetupDraft(repository).Keys), output);
                 output.WriteLine("Rerun aec init to regenerate the targets and approve setup.");
             }
 
@@ -161,10 +165,19 @@ internal static class GuidedInitCommand
             return 0;
         }
 
-        return enrolled.Length == 0
-            ? 0
-            : AecApplication.ApplyEnrolledProviders(repository, codexHome, copilotHome, output, warning,
-                enrolled.Select(harness => harness.Provider).ToArray(), head);
+        if (enrolled.Length == 0)
+        {
+            return 0;
+        }
+
+        var applied = AecApplication.ApplyEnrolledProviders(repository, codexHome, copilotHome, output, warning,
+            enrolled.Select(harness => harness.Provider).ToArray(), head);
+        if (applied == 0)
+        {
+            ApplySetupSkills(repository, enrolled, head, input, output);
+        }
+
+        return applied;
     }
 
     private static void ReportHarnesses(Harness[] harnesses, TextWriter output)
@@ -379,9 +392,15 @@ internal static class GuidedInitCommand
         string repository, Harness[] selected, string platform, string policy,
         TextReader input, TextWriter output, TextWriter warning)
     {
+        if (!HasCapturedDraftSkills(repository))
+        {
+            CaptureDraftSkills(repository, selected, input, output);
+        }
+
         var reviewed = PrepareDraft(repository, selected, platform, policy, isEmpty: false);
-        WriteDraftReview(reviewed.Keys, output);
-        output.WriteLine("Commit these reviewed files and apply instructions to the selected harnesses? [yes/no]");
+        var skills = PersonalSkillsCommand.ReadSetupDraft(repository);
+        WriteDraftReview(reviewed.Keys.Concat(skills.Keys), output);
+        output.WriteLine("Commit these reviewed files and apply setup to the selected harnesses? [yes/no]");
         output.Flush();
         if (!string.Equals(input.ReadLine()?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
         {
@@ -389,13 +408,14 @@ internal static class GuidedInitCommand
             return 0;
         }
 
-        var commit = CommitDraft(repository, selected, reviewed);
+        var commit = CommitDraft(repository, selected, reviewed, skills);
         output.WriteLine($"Created setup commit {commit}.");
         return FinishSetup(repository, selected, platform, commit, input, output, warning);
     }
 
     private static string CommitDraft(
-        string repository, Harness[] selected, Dictionary<string, byte[]> reviewed)
+        string repository, Harness[] selected, Dictionary<string, byte[]> reviewed,
+        Dictionary<string, PersonalSkillsCommand.SkillFile> skills)
     {
         const string branch = "refs/heads/main";
         if (GitRepository.ReadSymbolicHeadWithoutReplacements(repository, "Could not inspect the setup branch").Trim() != branch ||
@@ -423,8 +443,19 @@ internal static class GuidedInitCommand
         }
 
         GuidedInitializationHistory.ValidateDraft(repository, reviewed);
+        var currentSkills = PersonalSkillsCommand.ReadSetupDraft(repository);
+        if (currentSkills.Count != skills.Count || skills.Any(entry =>
+            !currentSkills.TryGetValue(entry.Key, out var current) || current.Executable != entry.Value.Executable ||
+            !current.Bytes.AsSpan().SequenceEqual(entry.Value.Bytes)))
+        {
+            throw new InvalidOperationException("Personal skill drafts changed during review. Rerun aec init to review them again.");
+        }
+
+        var files = reviewed.Concat(skills.Select(entry => KeyValuePair.Create(entry.Key, entry.Value.Bytes))).ToArray();
         var outsideReview = GitRepository.ReadWorktreeStatus(repository, "Git could not inspect setup changes",
-            ignoreReplacementObjects: true, [".", .. reviewed.Keys.Select(path => $":(top,exclude,literal){path}")]);
+            ignoreReplacementObjects: true,
+            [".", $":(top,exclude,literal){PersonalSkillsCommand.CanonicalDirectory}",
+                .. reviewed.Keys.Select(path => $":(top,exclude,literal){path}")]);
         if (outsideReview.Output.Length != 0)
         {
             throw new InvalidOperationException("The repository contains changes outside the reviewed setup files.");
@@ -433,7 +464,14 @@ internal static class GuidedInitCommand
         GitRepository.RequireAuthorIdentity(repository);
         GitRepository.RequireCommitterIdentity(repository);
         GitRepository.StagePaths(repository, "Git could not stage reviewed setup files", [.. reviewed.Keys]);
-        var staged = reviewed.Select(file =>
+        // Bound the Git command lines for skill collections with many files.
+        foreach (var paths in skills.Keys.Select(path => $":(top,literal){path}").Chunk(32))
+        {
+            GitProcess.RunRequired(repository, "Git could not stage reviewed personal skills",
+                ["-c", $"core.filemode={(OperatingSystem.IsWindows() ? "false" : "true")}",
+                    "add", "--force", "--", .. paths]);
+        }
+        var staged = files.Select(file =>
         {
             var blob = GitRepository.ReadStagedObjectIdWithoutReplacements(repository, file.Key,
                 "Git could not inspect a staged setup file");
@@ -445,7 +483,9 @@ internal static class GuidedInitCommand
 
             return (file.Key, blob);
         }).ToArray();
-        var modes = reviewed.Keys.ToDictionary(path => path, _ => "100644", StringComparer.Ordinal);
+        var modes = files.ToDictionary(file => file.Key, file =>
+            skills.TryGetValue(file.Key, out var skill) && skill.Executable ? "100755" : "100644",
+            StringComparer.Ordinal);
         BackupCommand.CommitStagedIndex(repository, GuidedInitializationHistory.InitialCommitSubject, staged,
             branch, expectedParent: null, modes);
         return GitRepository.ResolveHeadCommit(repository);
@@ -473,11 +513,42 @@ internal static class GuidedInitCommand
             }
         }
 
+        ApplySetupSkills(repository, selected, commit, input, output);
+        if (HasCapturedDraftSkills(repository))
+        {
+            GitProcess.RunRequired(repository, "Git could not clear the personal skill capture marker",
+                "config", "--local", "--unset", DraftSkillsCapturedKey);
+        }
+
         GitProcess.RunRequired(repository, "Git could not clear the completed setup marker",
             "config", "--local", "--unset", DraftProvidersKey);
         output.WriteLine("Setup complete. You can configure a Git remote and publish this repository to sync it across machines.");
         return 0;
     }
+
+    private static void CaptureDraftSkills(string repository, Harness[] selected, TextReader input,
+        TextWriter output, Action? prepareRepository = null)
+    {
+        PersonalSkillsCommand.CaptureSetupDraft(repository, HarnessHome(selected, AecIdentifiers.Codex),
+            HarnessHome(selected, AecIdentifiers.Copilot), input, output, prepareRepository);
+        GitRepository.SetLocalConfiguration(repository, DraftSkillsCapturedKey, "true",
+            "Git could not record completed personal skill capture");
+    }
+
+    private static bool HasCapturedDraftSkills(string repository)
+    {
+        var captured = GitProcess.Run(repository, "config", "--local", "--get", DraftSkillsCapturedKey);
+        return captured.ExitCode != 1 &&
+            GitProcess.RequireSuccess(captured, "Git could not inspect personal skill capture state").Output.Trim() == "true";
+    }
+
+    private static void ApplySetupSkills(string repository, Harness[] selected, string commit,
+        TextReader input, TextWriter output) =>
+        PersonalSkillsCommand.ApplySetupSkills(repository, commit, HarnessHome(selected, AecIdentifiers.Codex),
+            HarnessHome(selected, AecIdentifiers.Copilot), input, output);
+
+    private static string? HarnessHome(Harness[] selected, string provider) =>
+        selected.FirstOrDefault(harness => harness.Provider == provider)?.Home;
 
     private static byte[]? ReadDraftFile(string repository, string relativePath)
     {
