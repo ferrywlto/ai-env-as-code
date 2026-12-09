@@ -6,8 +6,10 @@ See the [command reference](reference.md) for AEC usage.
 ### Build prerequisites
 
 On every build platform, install [Git](https://git-scm.com/install/) and make
-`git` available on `PATH`. AEC invokes Git for data repository operations, and
-the integration tests use it too. Install the
+`git` available on `PATH`. AEC launches the Git CLI as a subprocess for data
+repository operations, and the integration tests use it too. On Windows,
+install Git for Windows and make `git.exe` available on the PATH inherited by
+Codex. GitHub Desktop is optional. Install the
 [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for
 your machine's architecture. Run `git --version` and `dotnet --list-sdks`
 to confirm that the tools are available and that a 10.0 SDK is installed.
@@ -22,6 +24,9 @@ executable.
 | macOS ARM64 | Install the [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`. A full Xcode installation also provides these tools. |
 | Ubuntu Linux ARM64 | Install the native compiler and development headers on Ubuntu 24.04 with `sudo apt-get install clang zlib1g-dev`. |
 | Windows x64 | Run the build and install scripts in [x64 PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows) (`pwsh`). Install the standalone [Visual Studio Build Tools](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=visualstudio#desktop-development-with-c) with the **Desktop development with C++** workload. Keep its default components selected and verify that the MSVC x64/x86 tools and a Windows SDK are included. |
+
+The standalone Visual Studio Build Tools can be installed independently of
+the Visual Studio IDE.
 
 ### Clone on Windows
 
@@ -251,10 +256,23 @@ Installation is idempotent, does not modify `PATH` or PowerShell execution
 policy, and generates `scripts/uninstall-aec-win-x64.ps1` beside the installer.
 If you change install directories, the old binary stays in place; the helper
 tracks only the latest installation, so remove an unused older copy yourself.
-If the selected directory is not already effective for Codex, expose it to
-Codex yourself and restart Codex before it tries to discover `aec.exe`.
+Once you have a working build artifact, the standalone installer can install
+it without the Visual Studio Build Tools.
 
-Run the generated helper by its explicit path:
+#### Verify the Windows installation
+
+1. In Windows **Edit environment variables for your account**, add
+   `%LOCALAPPDATA%\Programs\AEC` to your user `Path`, or use the directory
+   you passed to `-InstallDir`.
+2. Fully quit and restart Codex. If the bundled skill has yet to be enrolled,
+   run `aec codex install` from a new terminal after adding AEC to your PATH,
+   then start a fresh Codex session.
+3. Ask Codex to use `$aec` to run `aec version`. Ask it to run
+   `git --version` in its shell as well, including if you use GitHub Desktop.
+   Both commands should print their versions. See the
+   [Windows x64 verification evidence](https://github.com/ferrywlto/ai-env-as-code/issues/39#issuecomment-7567981924).
+
+Run the generated uninstaller by its explicit path:
 
 ```powershell
 .\scripts\uninstall-aec-win-x64.ps1

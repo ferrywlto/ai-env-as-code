@@ -111,7 +111,7 @@
           Install Git and the .NET 10 SDK on every platform and make them
           available on <code>PATH</code>. Install your platform’s build
           prerequisites, then run the helper from the cloned source repository
-          root.
+          root. AEC launches the Git CLI as a subprocess.
         </p>
         <ul>
           <li>
@@ -132,12 +132,17 @@
             line-ending conversion disabled.
             <code>gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false</code>.
             In PowerShell 7, run <code>./scripts/<wbr>build-and-install-<wbr>win-x64.ps1</code>.
+            Install Git for Windows so Codex can find <code>git.exe</code>
+            on <code>PATH</code>. GitHub Desktop is optional.
           </li>
         </ul>
         <p>
           Run <code>aec version</code> to confirm the installation. The helper
           installs the self-contained executable and refreshes enrolled bundled
-          AEC skills.
+          AEC skills. On Windows, add the install directory to your user
+          <code>PATH</code> and fully restart Codex. In a fresh session, ask
+          the <code>$aec</code> skill to run <code>aec version</code> and check
+          Git with <code>git --version</code>.
         </p>
         <p>
           Follow the setup guide to enroll and apply your initial targets with
@@ -183,7 +188,7 @@ aec skills audit --repo ABSOLUTE_PATH</code></pre>
         </div>
         <div class="support-table-wrap">
           <table class="support-table">
-            <caption>Local harness instruction verification</caption>
+            <caption>Local harness verification</caption>
             <thead>
               <tr>
                 <th scope="col">Harness</th>
@@ -193,8 +198,8 @@ aec skills audit --repo ABSOLUTE_PATH</code></pre>
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Codex</th><td>Verified on two Macs</td><td>Not verified in harness</td><td>User-verified</td></tr>
-              <tr><th scope="row">GitHub Copilot CLI</th><td>Verified on two Macs</td><td>Not verified in harness</td><td>User-verified</td></tr>
+              <tr><th scope="row">Codex</th><td>Verified on two Macs</td><td>AEC skill version check</td><td>User-verified</td></tr>
+              <tr><th scope="row">GitHub Copilot CLI</th><td>Verified on two Macs</td><td><code>aec version</code> check</td><td>User-verified</td></tr>
               <tr><th scope="row">Claude</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
               <tr><th scope="row">Gemini</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
             </tbody>
@@ -202,9 +207,10 @@ aec skills audit --repo ABSOLUTE_PATH</code></pre>
         </div>
         <p class="verification-note">
           Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs
-          and on Linux ARM64. Automated smoke tests passed on Windows x64 and
-          Linux ARM64, covering the lifecycle, native build, and isolated
-          install. Windows x64 evidence comes from the automated runner.
+          and on Linux ARM64. On Windows x64, Ferry verified AEC invocation
+          in both harnesses and Git discovery in Codex. Automated smoke tests
+          passed on Windows x64 and Linux ARM64, covering the lifecycle, native
+          build, and isolated install.
           <a href="https://github.com/ferrywlto/ai-env-as-code/issues/35">Read the 3.2 smoke test results</a>.
         </p>
         <div class="footer-links">

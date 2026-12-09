@@ -288,13 +288,17 @@ below.
 
 | Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | AEC 3.2 user-verified on two Macs | Automated smoke coverage only | AEC 3.2 user-verified |
-| GitHub Copilot CLI | AEC 3.2 user-verified on two Macs | Automated smoke coverage only | AEC 3.2 user-verified |
+| Codex | AEC 3.2 user-verified on two Macs | AEC skill version check | AEC 3.2 user-verified |
+| GitHub Copilot CLI | AEC 3.2 user-verified on two Macs | `aec version` check | AEC 3.2 user-verified |
 | Claude and Gemini | Not implemented | Not implemented | Not implemented |
 
 Ferry reported verifying AEC 3.2 with both Codex and GitHub Copilot CLI on
 two Macs and on Linux ARM64. The earlier macOS managed-instruction check is
 recorded in [#4](https://github.com/ferrywlto/ai-env-as-code/issues/4).
+On Windows x64, Codex invoked `aec version` through the AEC skill using
+Command Prompt, and its shell reported `git version 2.56.1.windows.2`.
+GitHub Copilot CLI also ran `aec version`. See the
+[hands-on Windows evidence](https://github.com/ferrywlto/ai-env-as-code/issues/39#issuecomment-7567981924).
 
 The AEC 3.2 [Windows x64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241143710)
 and [Linux ARM64 smoke run](https://github.com/ferrywlto/ai-env-as-code/actions/runs/47241132977)
@@ -1162,6 +1166,9 @@ managed instructions or project documentation instead.
 
 Install Git, the .NET 10 SDK, and the
 [build prerequisites for your platform](development.md#build-prerequisites).
+AEC launches the Git CLI as a subprocess. On Windows, install Git for Windows
+and make `git.exe` available on the PATH inherited by Codex. GitHub Desktop
+is optional. Run `git --version` in Codex to verify access.
 Use GitHub CLI (`gh`) for the [Windows clone command](development.md#clone-on-windows)
 or for optional GitHub operations such as managing Actions runs.
 From the engine checkout, run the helper for your platform, then run
@@ -1175,7 +1182,9 @@ From the engine checkout, run the helper for your platform, then run
 
 Each helper builds the Native AOT executable before running its platform
 installer. See the [build and test guide](development.md) for prerequisites,
-installation paths, and troubleshooting.
+installation paths, and troubleshooting. On Windows, follow the
+[Windows installation verification steps](development.md#verify-the-windows-installation)
+to set your user PATH and verify the AEC skill in a fresh Codex session.
 
 ### Test strategy and expected duration
 

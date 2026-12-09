@@ -121,7 +121,10 @@ rehearse with disposable copies before live use.
 ## Build prerequisites
 
 On each platform, install Git and the .NET 10 SDK and make `git` and `dotnet`
-available on `PATH`. Use GitHub CLI (`gh`) for the Windows clone command
+available on `PATH`. AEC launches the Git CLI as a subprocess. On Windows,
+install Git for Windows, make `git.exe` available on the PATH inherited by
+Codex, and check it with `git --version`. GitHub Desktop is optional.
+Use GitHub CLI (`gh`) for the Windows clone command
 below or for GitHub operations such as running or viewing Actions workflows.
 
 | Platform | Additional build prerequisites |
@@ -176,19 +179,22 @@ Run the helper for your platform from the source checkout, then run
 | Linux ARM64 | `./scripts/build-and-install-linux-arm64.sh` |
 | Windows x64 (PowerShell 7) | `./scripts/build-and-install-win-x64.ps1` |
 
-See the [build guide](docs/development.md) for platform prerequisites and
-custom install locations.
+On Windows, add the install directory to your user PATH, fully restart Codex,
+and ask the `$aec` skill to run `aec version`. Follow the
+[Windows verification steps](docs/development.md#verify-the-windows-installation)
+for the default install path and Git check.
 
 ## What has been verified
 
 | Local harness | macOS | Windows x64 | Linux ARM64 |
 |---|---|---|---|
-| Codex | ✓ User-verified on two Macs | ⚠ Automated smoke coverage only | ✓ User-verified |
-| GitHub Copilot CLI | ✓ User-verified on two Macs | ⚠ Automated smoke coverage only | ✓ User-verified |
+| Codex | ✓ User-verified on two Macs | AEC skill version check | ✓ User-verified |
+| GitHub Copilot CLI | ✓ User-verified on two Macs | `aec version` check | ✓ User-verified |
 | Claude and Gemini | ⚠ Not implemented | ⚠ Not implemented | ⚠ Not implemented |
 
 Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs and on
-Linux ARM64. Linux ARM64 and Windows x64 also passed automated native build,
+Linux ARM64. The Windows hands-on checks covered executable invocation and
+Git discovery in Codex. Linux ARM64 and Windows x64 also passed automated native build,
 install, and lifecycle smoke checks. See the [verification details](docs/reference.md#local-harness-verification)
 and [3.2 smoke results](https://github.com/ferrywlto/ai-env-as-code/issues/35).
 
