@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta
       name="description"
-      content="AEC is a local .NET CLI for authoring shared AI instructions, rendering portable Codex and Copilot targets, and controlling runtime changes through Git."
+      content="AEC manages shared instructions and personal skills in Git for Codex and GitHub Copilot CLI."
     >
     <meta name="theme-color" content="#07111f">
     <title>AI Environment as Code</title>
@@ -23,20 +23,19 @@
 
     <main id="main">
       <section id="top" class="hero" aria-labelledby="hero-title">
-        <p class="eyebrow">AEC v3 development · Local .NET CLI</p>
+        <p class="eyebrow">AEC 3.2 · Local .NET CLI</p>
         <h1 id="hero-title">Version your AI setup with clear control.</h1>
         <p class="hero-copy">
-          Write shared instructions once, add platform and provider guidance,
-          then render the targets you choose. Git history records the reviewed
-          content behind each change.
+          Keep shared instructions and personal skills in Git. Apply them to
+          your local Codex and GitHub Copilot CLI installations and check which
+          files your skills need on each machine.
         </p>
         <div class="actions">
-          <a class="button primary" href="#install">Build on macOS ARM64</a>
+          <a class="button primary" href="#install">Build and install</a>
           <a class="button secondary" href="https://github.com/ferrywlto/ai-env-as-code">Explore the repository</a>
         </div>
         <p class="verification-note">
-          The development executable reports 3.2.0-alpha.1. The shared
-          instruction data format remains 2.0.
+          Shared instruction data format <code>2.0</code>.
         </p>
       </section>
 
@@ -45,29 +44,29 @@
           <p class="eyebrow">The shared instruction workflow</p>
           <h2 id="flow-title">From authored instructions to your runtime.</h2>
         </div>
-        <div class="flow" role="img" aria-label="Shared instructions, platform policy and provider overlays are reviewed and rendered into portable Codex or GitHub Copilot targets. Committed targets apply to the local runtime. Backup captures runtime changes into authored sources. Status compares the runtime and committed targets.">
+        <div class="flow" role="img" aria-label="Shared instructions, platform policy, and provider overlays render into portable targets. After review and commit, one apply command deploys targets to enrolled Codex and GitHub Copilot CLI installations. Provider status compares each runtime with the committed target. Provider backup captures attributable runtime changes into authored sources.">
           <article class="flow-card repository">
             <p>Authored sources</p>
             <strong>Shared + platform + provider</strong>
             <span>Reviewed files in your selected Git repository</span>
           </article>
           <div class="flow-steps">
-            <span><code>aec render</code> creates enrolled portable targets in the repository</span>
+            <span><code>aec render --repo ABSOLUTE_PATH</code> generates enrolled targets</span>
             <span>Review and commit the source and target changes</span>
-            <span><code>aec apply --repo ABSOLUTE_PATH</code> deploys committed targets to enrolled runtimes</span>
-            <span>Provider <code>backup</code> captures attributable runtime changes into sources and commits them</span>
-            <span>Provider <code>status</code> compares runtime state with committed content</span>
+            <span><code>aec apply --repo ABSOLUTE_PATH</code> deploys the committed targets</span>
+            <span>Check each provider with its <code>status</code> command</span>
+            <span>Use provider <code>backup</code> to capture attributable runtime changes into Git</span>
           </div>
           <article class="flow-card runtime">
-            <p>Selected local runtime</p>
-            <strong>Codex or GitHub Copilot</strong>
-            <span>One explicitly enrolled platform and provider target</span>
+            <p>Enrolled local runtimes</p>
+            <strong>Codex and GitHub Copilot CLI</strong>
+            <span>Each provider receives its target for the current platform</span>
           </article>
         </div>
         <p class="verification-note">
-          Rendering only changes files in the data repository. It does not
-          change a runtime or create a Git commit. Ordinary AEC commands do not
-          fetch or push.
+          Render updates files in the data checkout for review. Apply and status
+          use the committed content from that checkout. Update the local checkout
+          in Git before applying changes published from another machine.
         </p>
       </section>
 
@@ -106,44 +105,90 @@
       <section id="install" class="install" aria-labelledby="install-title">
         <div class="section-heading">
           <p class="eyebrow">Get started</p>
-          <h2 id="install-title">Build on macOS ARM64.</h2>
+          <h2 id="install-title">Build and install AEC.</h2>
         </div>
         <p>
-          You need Git, the .NET 10 SDK, and Xcode Command Line Tools. The
-          installer places a self-contained Native AOT executable in your user
-          directory and refreshes enrolled bundled AEC skills. It does not install
-          the .NET runtime.
+          Install Git and the .NET 10 SDK on every platform and make them
+          available on <code>PATH</code>. Install your platform’s build
+          prerequisites, then run the helper from the cloned source repository
+          root. AEC launches the Git CLI as a subprocess.
         </p>
-        <pre><code>git clone https://github.com/ferrywlto/ai-env-as-code.git
-cd ai-env-as-code
-./scripts/build-and-install-osx-arm64.sh
-aec version</code></pre>
+        <ul>
+          <li>
+            <strong>macOS ARM64</strong>. Install Xcode Command Line Tools with
+            <code>xcode-select --install</code>.
+            Run <code>./scripts/<wbr>build-and-install-<wbr>osx-arm64.sh</code>.
+          </li>
+          <li>
+            <strong>Ubuntu ARM64</strong>. Install <code>clang</code> and
+            <code>zlib1g-dev</code> with <code>sudo apt-get install clang zlib1g-dev</code>.
+            Run <code>./scripts/<wbr>build-and-install-<wbr>linux-arm64.sh</code>.
+          </li>
+          <li>
+            <strong>Windows x64</strong>. Install x64 PowerShell 7 and standalone
+            Visual Studio Build Tools with the Desktop development with C++
+            workload, the MSVC x64/x86 build tools, and a Windows SDK.
+            Use GitHub CLI (<code>gh</code>) to clone the source with automatic
+            line-ending conversion disabled.
+            <code>gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false</code>.
+            In PowerShell 7, run <code>./scripts/<wbr>build-and-install-<wbr>win-x64.ps1</code>.
+            Install Git for Windows so Codex can find <code>git.exe</code>
+            on <code>PATH</code>. GitHub Desktop is optional.
+          </li>
+        </ul>
         <p>
-          Choose a data repository, initialize AEC, and review and commit the
-          shared instructions, platform policy, and provider overlay before
-          enrolling a target with
-          <code>aec codex init --repo /absolute/path/to/aec-data --enroll-shared</code>.
-          The setup guide explains the complete order.
+          Run <code>aec version</code> to confirm the installation. The helper
+          installs the self-contained executable and refreshes enrolled bundled
+          AEC skills. On Windows, add the install directory to your user
+          <code>PATH</code> and fully restart Codex. In a fresh session, ask
+          the <code>$aec</code> skill to run <code>aec version</code> and check
+          Git with <code>git --version</code>.
         </p>
+        <p>
+          Follow the setup guide to enroll and apply your initial targets with
+          <code>aec init</code>. To deploy later commits, apply and verify them
+          using the absolute path to your data repository.
+        </p>
+        <pre><code>aec apply --repo ABSOLUTE_PATH
+aec codex status --repo ABSOLUTE_PATH
+aec copilot status --repo ABSOLUTE_PATH</code></pre>
+        <p>Look for <code>in_sync</code> for each enrolled provider.</p>
         <p>
           For an existing 1.x repository, run
           <code>aec migrate 2.0 --repo /absolute/path/to/aec-data</code> only
           after reviewing the migration guide and rehearsing on a copy.
         </p>
         <div class="footer-links">
-          <a class="text-link" href="https://github.com/ferrywlto/ai-env-as-code#start-on-apple-silicon-macos">Read the setup guide</a>
+          <a class="text-link" href="https://github.com/ferrywlto/ai-env-as-code/blob/main/docs/reference.md#guided-init">Read the setup guide</a>
+          <a class="text-link" href="https://github.com/ferrywlto/ai-env-as-code/blob/main/docs/development.md#build-prerequisites">Read the build guide</a>
           <a class="text-link" href="https://github.com/ferrywlto/ai-env-as-code/blob/main/docs/reference.md#interactive-migration-command">Read the migration guide</a>
         </div>
+      </section>
+
+      <section id="personal-skills" aria-labelledby="skills-title">
+        <div class="section-heading">
+          <h2 id="skills-title">Manage personal skills</h2>
+        </div>
+        <p>
+          Back up personal skills from Codex and GitHub Copilot CLI into one Git
+          collection. Review and commit the collection before applying it.
+          Audit the installed skills for missing files they link to outside their
+          own directories.
+        </p>
+        <pre><code>aec skills backup --repo ABSOLUTE_PATH
+aec skills apply --repo ABSOLUTE_PATH
+aec skills audit --repo ABSOLUTE_PATH</code></pre>
+        <a class="text-link" href="https://github.com/ferrywlto/ai-env-as-code/blob/main/docs/reference.md#personal-skills">Read the personal skills guide</a>
       </section>
 
       <section class="roadmap" aria-labelledby="support-title">
         <div class="section-heading">
           <p class="eyebrow">Current verification</p>
-          <h2 id="support-title">Build checks are not harness checks.</h2>
+          <h2 id="support-title">AEC 3.2 verification.</h2>
         </div>
         <div class="support-table-wrap">
           <table class="support-table">
-            <caption>Local harness instruction verification</caption>
+            <caption>Local harness verification</caption>
             <thead>
               <tr>
                 <th scope="col">Harness</th>
@@ -153,21 +198,20 @@ aec version</code></pre>
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Codex</th><td>User-verified instructions</td><td>Not verified</td><td>Not verified</td></tr>
-              <tr><th scope="row">GitHub Copilot</th><td>User-verified instructions</td><td>Not verified</td><td>Not verified</td></tr>
+              <tr><th scope="row">Codex</th><td>Verified on two Macs</td><td>AEC skill version check</td><td>User-verified</td></tr>
+              <tr><th scope="row">GitHub Copilot CLI</th><td>Verified on two Macs</td><td><code>aec version</code> check</td><td>User-verified</td></tr>
               <tr><th scope="row">Claude</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
               <tr><th scope="row">Gemini</th><td>Not implemented</td><td>Not implemented</td><td>Not implemented</td></tr>
             </tbody>
           </table>
         </div>
         <p class="verification-note">
-          Isolated tests cover AEC commands and lifecycle fixtures on all three
-          operating systems. On macOS ARM64, Codex is in use with a 2.0
-          data repository, and AEC status reports its instructions and managed
-          configuration in sync. Ferry verified the migrated Codex setup.
-          Ferry also verified AEC-managed instructions with Codex and Copilot
-          CLI on a second Mac. See
-          <a href="https://github.com/ferrywlto/ai-env-as-code/issues/4">issue #4</a>.
+          Ferry verified AEC 3.2 with Codex and GitHub Copilot CLI on two Macs
+          and on Linux ARM64. On Windows x64, Ferry verified AEC invocation
+          in both harnesses and Git discovery in Codex. Automated smoke tests
+          passed on Windows x64 and Linux ARM64, covering the lifecycle, native
+          build, and isolated install.
+          <a href="https://github.com/ferrywlto/ai-env-as-code/issues/35">Read the 3.2 smoke test results</a>.
         </p>
         <div class="footer-links">
           <a href="https://github.com/ferrywlto/ai-env-as-code/blob/main/docs/reference.md">Detailed command reference</a>

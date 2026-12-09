@@ -1,8 +1,51 @@
 # Build, test, and run
 
 Use these commands from the engine repository root unless stated otherwise.
-You need the .NET 10 SDK. The integration tests also require Git. See the
-[command reference](reference.md).
+See the [command reference](reference.md) for AEC usage.
+
+### Build prerequisites
+
+On every build platform, install [Git](https://git-scm.com/install/) and make
+`git` available on `PATH`. AEC launches the Git CLI as a subprocess for data
+repository operations, and the integration tests use it too. On Windows,
+install Git for Windows and make `git.exe` available on the PATH inherited by
+Codex. GitHub Desktop is optional. Install the
+[.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for
+your machine's architecture. Run `git --version` and `dotnet --list-sdks`
+to confirm that the tools are available and that a 10.0 SDK is installed.
+
+[GitHub CLI (`gh`)](https://docs.github.com/en/github-cli/github-cli/about-github-cli#installing-github-cli)
+runs the Windows clone command below and is also useful for optional GitHub
+operations such as inspecting Actions runs. AEC uses the separate `git`
+executable.
+
+| Platform | Native build prerequisites |
+|---|---|
+| macOS ARM64 | Install the [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`. A full Xcode installation also provides these tools. |
+| Ubuntu Linux ARM64 | Install the native compiler and development headers on Ubuntu 24.04 with `sudo apt-get install clang zlib1g-dev`. |
+| Windows x64 | Run the build and install scripts in [x64 PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows) (`pwsh`). Install the standalone [Visual Studio Build Tools](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=visualstudio#desktop-development-with-c) with the **Desktop development with C++** workload. Keep its default components selected and verify that the MSVC x64/x86 tools and a Windows SDK are included. |
+
+The standalone Visual Studio Build Tools can be installed independently of
+the Visual Studio IDE.
+
+### Clone on Windows
+
+Clone the AEC source repository with automatic line-ending conversion
+disabled.
+
+```powershell
+gh repo clone ferrywlto/ai-env-as-code -- --config core.autocrlf=false
+```
+
+Use the same flag when cloning a GitHub-hosted AEC data repository on Windows.
+Replace `OWNER/REPO` with the repository name.
+
+```powershell
+gh repo clone OWNER/REPO -- --config core.autocrlf=false
+```
+
+GitHub CLI forwards the arguments after `--` to Git. Git saves the setting in
+the new repository before the first checkout.
 
 ### Test strategy and expected duration
 
@@ -147,7 +190,7 @@ dotnet run --project src/Aec/Aec.csproj -- codex apply \
 
 ### Build and install in one step
 
-Run the helper for your platform after installing the build prerequisites below.
+Run the helper for your platform after installing the [build prerequisites](#build-prerequisites).
 It runs the existing build script, then runs the installer if the build succeeds.
 Omit the optional directory argument to use the installer’s default destination.
 
@@ -159,9 +202,11 @@ Omit the optional directory argument to use the installer’s default destinatio
 
 ### Experimental Native AOT build on Windows x64
 
-Windows builds are experimental; real Windows Codex use remains unverified.
-Install the .NET 10 SDK and Visual Studio 2022 or later with the Desktop
-development with C++ workload, then run in PowerShell:
+Windows builds are experimental. The [local harness verification](reference.md#local-harness-verification)
+table records the scope of hands-on checks. After installing the
+[build prerequisites](#build-prerequisites) and
+[cloning on Windows](#clone-on-windows), run the build script in x64
+PowerShell 7:
 
 ```powershell
 ./scripts/build-win-x64.ps1
@@ -211,10 +256,23 @@ Installation is idempotent, does not modify `PATH` or PowerShell execution
 policy, and generates `scripts/uninstall-aec-win-x64.ps1` beside the installer.
 If you change install directories, the old binary stays in place; the helper
 tracks only the latest installation, so remove an unused older copy yourself.
-If the selected directory is not already effective for Codex, expose it to
-Codex yourself and restart Codex before it tries to discover `aec.exe`.
+Once you have a working build artifact, the standalone installer can install
+it without the Visual Studio Build Tools.
 
-Run the generated helper by its explicit path:
+#### Verify the Windows installation
+
+1. In Windows **Edit environment variables for your account**, add
+   `%LOCALAPPDATA%\Programs\AEC` to your user `Path`, or use the directory
+   you passed to `-InstallDir`.
+2. Fully quit and restart Codex. If the bundled skill has yet to be enrolled,
+   run `aec codex install` from a new terminal after adding AEC to your PATH,
+   then start a fresh Codex session.
+3. Ask Codex to use `$aec` to run `aec version`. Ask it to run
+   `git --version` in its shell as well, including if you use GitHub Desktop.
+   Both commands should print their versions. See the
+   [Windows x64 verification evidence](https://github.com/ferrywlto/ai-env-as-code/issues/39#issuecomment-7567981924).
+
+Run the generated uninstaller by its explicit path:
 
 ```powershell
 .\scripts\uninstall-aec-win-x64.ps1
@@ -228,16 +286,16 @@ instructions, settings, unrelated skills, and Git data are preserved.
 
 ### Experimental Native AOT build on Ubuntu Linux ARM64
 
-On an ARM64 Ubuntu 24.04 machine, install Git, the .NET 10 SDK, `clang`, and
-`zlib1g-dev`. Ubuntu installs the native build prerequisites with
-`sudo apt-get install clang zlib1g-dev`. Then run from any directory:
+On ARM64 Ubuntu 24.04, install the [build prerequisites](#build-prerequisites),
+then run the build script from any directory:
 
 ```sh
 /absolute/path/to/ai-env-as-code/scripts/build-linux-arm64.sh
 ```
 
-The build writes `artifacts/aec-linux-arm64/aec`. Real Linux Codex use remains
-unverified.
+The build writes `artifacts/aec-linux-arm64/aec`. Ferry reported verifying
+AEC 3.2 with Codex and GitHub Copilot CLI on Linux ARM64. See the
+[local harness verification](reference.md#local-harness-verification) table.
 
 <details>
 <summary>Linux build and verification evidence</summary>
@@ -289,13 +347,12 @@ remove the enrolled AEC skills before deleting the installed binary and helper:
 The helper verifies its own generated path and the installed executable digest.
 Set `COPILOT_HOME` to select a custom Copilot home. The helper preserves runtime
 instructions, settings, unrelated skills, and Git data. A skill removal error
-leaves the executable and helper in place. A real Linux Codex harness remains
-unverified.
+leaves the executable and helper in place.
 
 ### Native AOT on Apple-silicon macOS
 
-Apple-silicon macOS is the platform verified with real Codex use. Building
-requires Git, the .NET 10 SDK, and Xcode Command Line Tools:
+On Apple-silicon macOS, install the [build prerequisites](#build-prerequisites),
+then run the build script:
 
 ```bash
 ./scripts/build-osx-arm64.sh
@@ -325,9 +382,9 @@ See [the verification boundary](architecture.md#platform-lifecycle-verification-
 The Git-heavy migration rehearsal runs separately with a two-minute hang guard;
 smaller focused tests retain 30 seconds. A watchdog abort is not a passing run
 or proof of a product deadlock.
-The workflow never reads the personal AEC data repository. Codex on macOS is
-marked ✓ because it has also been exercised with the real local harness, not
-merely because CI exists.
+The workflow never reads the personal AEC data repository. Hands-on macOS
+checks are recorded in the [local harness verification](reference.md#local-harness-verification)
+table.
 
 </details>
 
