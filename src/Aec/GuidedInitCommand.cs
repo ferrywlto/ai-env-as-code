@@ -262,7 +262,7 @@ internal static class GuidedInitCommand
         for (var index = 0; index < selected.Length; index++)
         {
             var harness = selected[index];
-            var baselines = PrepareBaseline(repository, harness, out var fingerprint);
+            var baselines = PrepareBaseline(repository, harness, out var fingerprint, forNewRepository: true);
             foreach (var (path, file) in baselines)
             {
                 files.Add(path, file);
@@ -314,7 +314,7 @@ internal static class GuidedInitCommand
         string repository, Harness harness) => PrepareBaseline(repository, harness, out _);
 
     private static Dictionary<string, (byte[]? Current, byte[] Desired)> PrepareBaseline(
-        string repository, Harness harness, out string? fingerprint)
+        string repository, Harness harness, out string? fingerprint, bool forNewRepository = false)
     {
         RuntimePathGuard.EnsureRuntimeOutsideRepository(repository, harness.Home, harness.FileName,
             "Provider runtime target");
@@ -328,9 +328,13 @@ internal static class GuidedInitCommand
             var runtime = AecApplication.ReadOptionalTextFile(Path.Combine(harness.Home, harness.FileName),
                 "Provider runtime instructions");
             fingerprint = InstructionFingerprint(runtime);
-            baseline = harness.Provider == AecIdentifiers.Codex
-                ? AecInstructionBlock.Merge(runtime ?? [], repository)
-                : CopilotInstructionBlock.Merge(runtime ?? [], repository);
+            baseline = (harness.Provider, forNewRepository) switch
+            {
+                (AecIdentifiers.Codex, true) => AecInstructionBlock.MergeForGuidedBaseline(runtime ?? [], repository),
+                (_, true) => CopilotInstructionBlock.MergeForGuidedBaseline(runtime ?? [], repository),
+                (AecIdentifiers.Codex, false) => AecInstructionBlock.Merge(runtime ?? [], repository),
+                _ => CopilotInstructionBlock.Merge(runtime ?? [], repository)
+            };
             if (baseline.Length > AecApplication.MaximumTextBytes)
             {
                 throw new InvalidDataException($"Guided setup file exceeds 1 MiB: {harness.Baseline}");
@@ -400,6 +404,28 @@ internal static class GuidedInitCommand
         var reviewed = PrepareDraft(repository, selected, platform, policy, isEmpty: false);
         var skills = PersonalSkillsCommand.ReadSetupDraft(repository);
         WriteDraftReview(reviewed.Keys.Concat(skills.Keys), output);
+        var approvedPreviousRepositories = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var harness in selected)
+        {
+            var runtime = ReadCapturedRuntime(repository, harness, reviewed[harness.Baseline]);
+            var previous = harness.Provider == AecIdentifiers.Codex
+                ? AecInstructionBlock.ReadRepositoryBinding(runtime ?? [], allowLegacyProviderUpgrade: true)?.Repository
+                : CopilotInstructionBlock.ReadRepositoryBinding(runtime ?? []);
+            if (previous is null || AecInstructionBlock.RepositoryPathsEqual(previous, repository))
+            {
+                continue;
+            }
+
+            output.WriteLine($"{harness.Provider}: confirm the local repository change before committing setup.");
+            if (!LocalRepositoryBinding.ConfirmChange(previous, repository, input, output))
+            {
+                output.WriteLine("Repository change declined. Setup drafts saved. Rerun aec init to continue.");
+                return 1;
+            }
+
+            approvedPreviousRepositories.Add(harness.Provider, previous);
+        }
+
         output.WriteLine("Commit these reviewed files and apply setup to the selected harnesses? [yes/no]");
         output.Flush();
         if (!string.Equals(input.ReadLine()?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
@@ -410,7 +436,18 @@ internal static class GuidedInitCommand
 
         var commit = CommitDraft(repository, selected, reviewed, skills);
         output.WriteLine($"Created setup commit {commit}.");
-        return FinishSetup(repository, selected, platform, commit, input, output, warning);
+        return FinishSetup(repository, selected, platform, commit, input, output, warning,
+            approvedPreviousRepositories);
+    }
+
+    private static byte[]? ReadCapturedRuntime(string repository, Harness harness, byte[] baseline)
+    {
+        AecApplication.EnsureNoLinksInExistingPath(harness.Home, "Provider home path");
+        AecApplication.EnsureRealDirectory(harness.Home, "Provider home");
+        var runtimePath = Path.Combine(harness.Home, harness.FileName);
+        var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Provider runtime instructions");
+        EnsureCapturedInstructions(repository, harness.Provider, runtimePath, runtime, harness.Fingerprint!, baseline);
+        return runtime;
     }
 
     private static string CommitDraft(
@@ -434,12 +471,7 @@ internal static class GuidedInitCommand
 
         foreach (var harness in selected)
         {
-            AecApplication.EnsureNoLinksInExistingPath(harness.Home, "Provider home path");
-            AecApplication.EnsureRealDirectory(harness.Home, "Provider home");
-            var runtimePath = Path.Combine(harness.Home, harness.FileName);
-            var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Provider runtime instructions");
-            EnsureCapturedInstructions(repository, harness.Provider, runtimePath, runtime,
-                harness.Fingerprint!, reviewed[harness.Baseline]);
+            _ = ReadCapturedRuntime(repository, harness, reviewed[harness.Baseline]);
         }
 
         GuidedInitializationHistory.ValidateDraft(repository, reviewed);
@@ -493,7 +525,8 @@ internal static class GuidedInitCommand
 
     private static int FinishSetup(
         string repository, Harness[] selected, string platform, string commit,
-        TextReader input, TextWriter output, TextWriter warning)
+        TextReader input, TextWriter output, TextWriter warning,
+        IReadOnlyDictionary<string, string>? approvedPreviousRepositories = null)
     {
         EnsureHead(commit, InitCommand.ValidateCompletedRepositoryForEnrollment(repository));
         foreach (var harness in selected)
@@ -506,7 +539,8 @@ internal static class GuidedInitCommand
         {
             EnsureHead(commit, GitRepository.ResolveHeadCommit(repository));
             output.WriteLine($"{harness.Provider}: applying the reviewed setup");
-            var result = Attach(repository, harness, input, output, warning, checkOtherHarness: false);
+            var result = Attach(repository, harness, input, output, warning, checkOtherHarness: false,
+                approvedPreviousRepository: approvedPreviousRepositories?.GetValueOrDefault(harness.Provider));
             if (result != 0)
             {
                 return result;
@@ -561,7 +595,7 @@ internal static class GuidedInitCommand
 
     private static int Attach(
         string repository, Harness harness, TextReader input, TextWriter output, TextWriter warning,
-        bool checkOtherHarness = true)
+        bool checkOtherHarness = true, string? approvedPreviousRepository = null)
     {
         if (checkOtherHarness)
         {
@@ -569,8 +603,10 @@ internal static class GuidedInitCommand
             AecApplication.EnsureOtherImplicitHarnessUsesRepository(repository, other);
         }
         return harness.Provider == AecIdentifiers.Codex
-            ? InitCommand.Run(repository, harness.Home, input, output, warning, harness.Fingerprint)
-            : CopilotInitCommand.Run(repository, harness.Home, input, output, harness.Fingerprint);
+            ? InitCommand.Run(repository, harness.Home, input, output, warning,
+                harness.Fingerprint, approvedPreviousRepository)
+            : CopilotInitCommand.Run(repository, harness.Home, input, output,
+                harness.Fingerprint, approvedPreviousRepository);
     }
 
     internal static void EnsureCapturedInstructions(string repository, string provider, string runtimePath,

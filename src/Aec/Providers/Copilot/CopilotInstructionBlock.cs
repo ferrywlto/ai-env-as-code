@@ -14,9 +14,9 @@ internal static class CopilotInstructionBlock
     private const int StampedPortableVersion = 3;
     private const int UnknownVersion = 0;
 
-    private const string BeginMarkerText = "<!-- AEC:COPILOT:BEGIN version=1 -->";
-    private const string PortableBeginMarkerText = "<!-- AEC:COPILOT:BEGIN version=2 -->";
-    private const string StampedBeginMarkerText = "<!-- AEC:COPILOT:BEGIN version=3 -->";
+    private static readonly string BeginMarkerText = BeginMarkerFor(LegacyVersion);
+    private static readonly string PortableBeginMarkerText = BeginMarkerFor(PortableVersion);
+    private static readonly string StampedBeginMarkerText = BeginMarkerFor(StampedPortableVersion);
     private const string EndMarkerText = "<!-- AEC:COPILOT:END -->";
     private const string RepositoryPrefix = "The AEC data repository selected by `--repo` is `";
     private const string RepositorySuffix = "`.";
@@ -32,9 +32,21 @@ internal static class CopilotInstructionBlock
     private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
+    private static string BeginMarkerFor(int version) =>
+        FormattableString.Invariant($"<!-- AEC:COPILOT:BEGIN version={version} -->");
+
     public static byte[] Merge(byte[] content, string repository) =>
         MergeVersion(content, NormalizeRepository(repository), version: LegacyVersion,
             platform: null);
+
+    internal static byte[] MergeForGuidedBaseline(byte[] content, string repository)
+    {
+        ValidateText(content);
+        var block = ReadBlock(content);
+        var replacement = RenderBlock(block?.NewLine ?? DetectNewLine(content),
+            NormalizeRepository(repository), LegacyVersion, platform: null, targetDigest: null);
+        return block is null ? Prepend(content, replacement) : ReplaceBlock(content, block, replacement);
+    }
 
     // Generate a stamped local block without changing the public 1.x merge path.
     internal static byte[] MergeForPortableTarget(
@@ -109,6 +121,11 @@ internal static class CopilotInstructionBlock
                 "Copilot instructions do not contain a supported managed AEC block.");
         var replacement = RenderBlock(block.NewLine, NormalizeRepository(repository),
             block.Version, block.Platform, block.TargetDigest);
+        return ReplaceBlock(content, block, replacement);
+    }
+
+    private static byte[] ReplaceBlock(byte[] content, ManagedBlock block, byte[] replacement)
+    {
         var result = new byte[checked(content.Length - (block.End - block.Start) +
             replacement.Length)];
         content.AsSpan(0, block.Start).CopyTo(result);

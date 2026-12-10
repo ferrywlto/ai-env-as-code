@@ -629,10 +629,13 @@ homes selected by `CODEX_HOME` and `COPILOT_HOME`, falling back to `~/.codex` an
    enter `codex` or `copilot` to choose the source. Review the captured skills
    and add instructions to the appropriate shared, platform, or provider source.
 3. Rerun `aec init --repo ABSOLUTE_PATH` to regenerate the targets. Review the
-   listed instruction and skill files, then enter `yes` to commit the setup and
-   apply it. You can decline and rerun init to continue editing and reviewing
-   your drafts. If applying the committed skills would replace local copies,
-   init lists the directories and asks for confirmation.
+   listed instruction and skill files. If a selected harness is already bound
+   to another data repository, AEC shows both paths and asks you to confirm
+   changing the local binding. Declining preserves the current binding and
+   leaves the new setup uncommitted. Enter `yes` at the final review prompt to
+   commit and apply the setup. AEC changes the selected local homes and leaves
+   the previous data repository intact. If applying the committed skills would
+   replace local copies, init lists the directories and asks for confirmation.
 4. Configure and publish to a Git remote yourself if you want to share the
    data repository across machines. See the
    [two-checkout workflow](#sharing-migrated-instructions-between-machines).

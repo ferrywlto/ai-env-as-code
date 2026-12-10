@@ -7,7 +7,8 @@ internal static class CopilotInitCommand
         string copilotHome,
         TextReader input,
         TextWriter output,
-        string? guidedInstructionsFingerprint = null)
+        string? guidedInstructionsFingerprint = null,
+        string? approvedPreviousRepository = null)
     {
         AecApplication.EnsureNoLinksInExistingPath(repository, "Repository path");
         AecApplication.EnsureRealDirectory(repository, "Repository");
@@ -46,7 +47,8 @@ internal static class CopilotInitCommand
         if (commit is not null && CommittedTargetValidator.IsEnrolled(repository, commit, platform, AecIdentifiers.Copilot))
         {
             return AttachEnrolledRepository(
-                repository, copilotHome, input, commit, platform, output, guidedInstructionsFingerprint);
+                repository, copilotHome, input, commit, platform, output,
+                guidedInstructionsFingerprint, approvedPreviousRepository);
         }
 
         var runtimePath = Path.Combine(copilotHome, "copilot-instructions.md");
@@ -152,7 +154,8 @@ internal static class CopilotInitCommand
         string commit,
         string platform,
         TextWriter output,
-        string? guidedInstructionsFingerprint)
+        string? guidedInstructionsFingerprint,
+        string? approvedPreviousRepository)
     {
         var canonical = CommittedFileReader.ReadCommittedFile(
             repository, commit, AecApplication.CopilotSourceRelativePath,
@@ -186,7 +189,8 @@ internal static class CopilotInitCommand
         var changesBinding = !AecInstructionBlock.RepositoryPathsEqual(existingRepository, repository);
         if (changesBinding)
         {
-            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            if (!LocalRepositoryBinding.ConfirmChange(
+                    existingRepository, repository, input, output, approvedPreviousRepository))
             {
                 return 1;
             }

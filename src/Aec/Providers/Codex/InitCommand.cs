@@ -10,7 +10,8 @@ internal static class InitCommand
         TextReader input,
         TextWriter output,
         TextWriter warning,
-        string? guidedInstructionsFingerprint = null)
+        string? guidedInstructionsFingerprint = null,
+        string? approvedPreviousRepository = null)
     {
         var targetWasMissing = !Directory.Exists(directoryPath);
         var isFreshTarget = IsFreshTarget(directoryPath);
@@ -47,7 +48,8 @@ internal static class InitCommand
                     platform,
                     output,
                     warning,
-                    guidedInstructionsFingerprint);
+                    guidedInstructionsFingerprint,
+                    approvedPreviousRepository);
             }
 
             return AttachCompletedRepository(
@@ -316,7 +318,8 @@ internal static class InitCommand
         string platform,
         TextWriter output,
         TextWriter warning,
-        string? guidedInstructionsFingerprint)
+        string? guidedInstructionsFingerprint,
+        string? approvedPreviousRepository)
     {
         var target = CommittedTargetValidator.Read(repository, platform, AecIdentifiers.Codex);
         var runtime = AecApplication.ReadOptionalTextFile(runtimePath, "Runtime target");
@@ -350,7 +353,8 @@ internal static class InitCommand
 
         if (changesBinding)
         {
-            if (!LocalRepositoryBinding.ConfirmChange(existingRepository, repository, input, output))
+            if (!LocalRepositoryBinding.ConfirmChange(
+                    existingRepository, repository, input, output, approvedPreviousRepository))
             {
                 return 1;
             }

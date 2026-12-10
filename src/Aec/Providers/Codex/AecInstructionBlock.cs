@@ -17,6 +17,15 @@ internal static class AecInstructionBlock
     private const int PortableChatGptVersion = 8;
     private const int StampedPortableStandardVersion = 9;
     private const int StampedPortableChatGptVersion = 10;
+    private static readonly int[] SupportedVersions =
+    [
+        LegacyStandardVersion, LegacyChatGptVersion,
+        CanonicalStandardVersion, CanonicalChatGptVersion,
+        PortableStandardVersion, PortableChatGptVersion,
+        StampedPortableStandardVersion, StampedPortableChatGptVersion
+    ];
+
+    internal static int HighestSupportedVersion { get; } = SupportedVersions.Max();
 
     private const string BeginStemText = "<!-- AEC:BEGIN";
     private const string BeginPrefixText = "<!-- AEC:BEGIN version=";
@@ -45,6 +54,16 @@ internal static class AecInstructionBlock
             CodexBlockLines(NormalizeRepository(repository)),
             VersionBytes(CanonicalStandardVersion),
             protectedOlderVersion: VersionBytes(LegacyChatGptVersion));
+
+    internal static byte[] MergeForGuidedBaseline(byte[] content, string repository)
+    {
+        var binding = ReadRepositoryBinding(content, allowLegacyProviderUpgrade: true);
+        var normalizedRepository = NormalizeRepository(repository);
+        // The baseline records the selected repository without a platform or target stamp.
+        return IncludesChatGptGuidance(binding?.Version)
+            ? Merge(content, ChatGptBlockLines(normalizedRepository), VersionBytes(HighestSupportedVersion))
+            : Merge(content, CodexBlockLines(normalizedRepository), VersionBytes(HighestSupportedVersion));
+    }
 
     public static byte[] MergeForChatGptProvider(byte[] content, string repository)
     {
@@ -465,7 +484,7 @@ internal static class AecInstructionBlock
     private static byte[] Merge(
         byte[] content,
         string[] currentBlockLines,
-        ReadOnlySpan<byte> currentVersion,
+        ReadOnlySpan<byte> maximumInputVersion,
         ReadOnlySpan<byte> protectedOlderVersion = default)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -499,8 +518,7 @@ internal static class AecInstructionBlock
             throw new InvalidDataException("Instructions contain reversed AEC block markers.");
         }
 
-        var version = ReadVersion(beginLine.Content, currentVersion);
-        if (version == VersionKind.Future)
+        if (ReadVersion(beginLine.Content, maximumInputVersion) == VersionKind.Future)
         {
             throw new InvalidDataException(
                 "Instructions contain a newer unsupported AEC block version.");
@@ -516,8 +534,7 @@ internal static class AecInstructionBlock
         var newLine = beginLine.NewLine ?? DetectNewLine(content.AsSpan(bodyOffset));
         var block = RenderCurrentBlock(newLine, currentBlockLines);
         var suffixOffset = end.FirstIndex + EndMarker.Length;
-        if (version == VersionKind.Current &&
-            content.AsSpan(begin.FirstIndex, suffixOffset - begin.FirstIndex).SequenceEqual(block))
+        if (content.AsSpan(begin.FirstIndex, suffixOffset - begin.FirstIndex).SequenceEqual(block))
         {
             return content.ToArray();
         }
@@ -711,43 +728,35 @@ internal static class AecInstructionBlock
         ReadOnlySpan<byte> beginLine,
         bool allowLegacyProviderUpgrade)
     {
-        VersionKind relativeToVersionThree;
+        VersionKind relativeToFirstSupportedVersion;
         try
         {
-            relativeToVersionThree = ReadVersion(beginLine,
-                VersionBytes(LegacyStandardVersion));
+            relativeToFirstSupportedVersion = ReadVersion(beginLine,
+                VersionBytes(SupportedVersions[0]));
         }
         catch (InvalidDataException exception)
         {
             throw UnsupportedInitializedBlock(exception);
         }
 
-        if (relativeToVersionThree == VersionKind.Older)
+        if (relativeToFirstSupportedVersion == VersionKind.Older)
         {
             // Provider initialization owns the existing v0-v2 migration to v6.
             return allowLegacyProviderUpgrade ? null : throw UnsupportedInitializedBlock();
         }
 
-        if (relativeToVersionThree == VersionKind.Current)
+        var version = beginLine[BeginPrefix.Length..^MarkerSuffix.Length];
+        foreach (var supported in SupportedVersions)
         {
-            return LegacyStandardVersion;
+            if (version.SequenceEqual(VersionBytes(supported)))
+            {
+                return supported;
+            }
         }
 
-        var version = beginLine[BeginPrefix.Length..^MarkerSuffix.Length];
-        if (version.SequenceEqual(VersionBytes(LegacyChatGptVersion)))
-            return LegacyChatGptVersion;
-        if (version.SequenceEqual(VersionBytes(CanonicalStandardVersion)))
-            return CanonicalStandardVersion;
-        if (version.SequenceEqual(VersionBytes(CanonicalChatGptVersion)))
-            return CanonicalChatGptVersion;
-        if (version.SequenceEqual(VersionBytes(PortableStandardVersion)))
-            return PortableStandardVersion;
-        if (version.SequenceEqual(VersionBytes(PortableChatGptVersion)))
-            return PortableChatGptVersion;
-        if (version.SequenceEqual(VersionBytes(StampedPortableStandardVersion)))
-            return StampedPortableStandardVersion;
-        if (version.SequenceEqual(VersionBytes(StampedPortableChatGptVersion)))
-            return StampedPortableChatGptVersion;
+        if (ReadVersion(beginLine, VersionBytes(HighestSupportedVersion)) == VersionKind.Future)
+            throw new InvalidDataException(
+                "Instructions contain a newer unsupported AEC block version.");
 
         throw UnsupportedInitializedBlock();
     }

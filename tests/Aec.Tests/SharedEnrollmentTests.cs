@@ -360,6 +360,98 @@ public sealed class SharedEnrollmentTests
         Assert.Equal(capturedBaseline, File.ReadAllBytes(baseline));
     }
 
+    [Theory]
+    [InlineData("yes\nyes\nyes\n", 0, true)]
+    [InlineData("no\n", 1, false)]
+    [InlineData("yes\nno\n", 1, false)]
+    [InlineData("yes\n", 1, false)]
+    [InlineData("yes\nyes\nno\n", 0, false)]
+    public void GuidedInitRebindsExistingPortableHarnessesOnlyAfterConfirmation(
+        string responses, int expectedExitCode, bool completes)
+    {
+        using var original = new EnrollmentLayout(seedHistory: false);
+        Directory.CreateDirectory(original.CopilotHome);
+        var prepared = RunGuided(original.Repository, original.CodexHome, original.CopilotHome, "yes\nyes\n");
+        Assert.True(prepared.ExitCode == 0, prepared.Error);
+        var initialized = RunGuided(original.Repository, original.CodexHome, original.CopilotHome, "yes\n");
+        Assert.True(initialized.ExitCode == 0, initialized.Error);
+        var originalHead = original.Head();
+        var platform = RenderCommand.CurrentPlatform();
+        var codexRuntime = AecInstructionBlock.MergeForPortableTarget(
+            "Existing Codex instructions.\n"u8.ToArray(), original.Repository, platform, includeChatGptGuidance: true);
+        var copilotRuntime = CopilotInstructionBlock.MergeForPortableTarget(
+            "Existing Copilot instructions.\n"u8.ToArray(), original.Repository, platform);
+        File.WriteAllBytes(original.CodexRuntime, codexRuntime);
+        File.WriteAllBytes(original.CopilotRuntime, copilotRuntime);
+
+        using var next = new EnrollmentLayout(seedHistory: false);
+        var draft = RunGuided(next.Repository, original.CodexHome, original.CopilotHome, "yes\nyes\n");
+        Assert.True(draft.ExitCode == 0, draft.Error);
+        AssertUncommittedGuidedSetup(next.Repository);
+        Assert.Equal(codexRuntime, File.ReadAllBytes(original.CodexRuntime));
+        Assert.Equal(copilotRuntime, File.ReadAllBytes(original.CopilotRuntime));
+
+        var result = RunGuided(next.Repository, original.CodexHome, original.CopilotHome, responses);
+
+        Assert.Equal(expectedExitCode, result.ExitCode);
+        Assert.Contains($"AEC was bound to {original.Repository}, do you want to use {next.Repository}",
+            result.Output, StringComparison.Ordinal);
+        Assert.Equal(originalHead, original.Head());
+        Assert.Empty(TestGit.Run(original.Repository, "status", "--porcelain").Output);
+
+        if (!completes)
+        {
+            AssertUncommittedGuidedSetup(next.Repository);
+            Assert.Equal(codexRuntime, File.ReadAllBytes(original.CodexRuntime));
+            Assert.Equal(copilotRuntime, File.ReadAllBytes(original.CopilotRuntime));
+            return;
+        }
+
+        Assert.Contains("Setup complete.", result.Output, StringComparison.Ordinal);
+        Assert.Equal("1", TestGit.Run(next.Repository, "rev-list", "--count", "HEAD").Output.Trim());
+        Assert.Empty(TestGit.Run(next.Repository, "status", "--porcelain").Output);
+        var codexBinding = AecInstructionBlock.ReadRepositoryBinding(File.ReadAllBytes(original.CodexRuntime));
+        var copilotBinding = CopilotInstructionBlock.ReadManagedBinding(File.ReadAllBytes(original.CopilotRuntime));
+        Assert.Equal(next.Repository, codexBinding?.Repository);
+        Assert.Equal(next.Repository, copilotBinding?.Repository);
+        Assert.Equal(platform, codexBinding?.Platform);
+        Assert.Equal(platform, copilotBinding?.Platform);
+        Assert.True(AecInstructionBlock.IncludesChatGptGuidance(codexBinding?.Version));
+        Assert.Contains("Existing Codex instructions.",
+            File.ReadAllText(Path.Combine(next.Repository, AecApplication.SourceRelativePath)), StringComparison.Ordinal);
+        Assert.Contains("Existing Copilot instructions.",
+            File.ReadAllText(Path.Combine(next.Repository, AecApplication.CopilotSourceRelativePath)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuidedInitRejectsAnInstructionBlockAboveTheHighestSupportedVersion()
+    {
+        using var original = new EnrollmentLayout();
+        using var next = new EnrollmentLayout(seedHistory: false);
+        var originalHead = original.Head();
+        var current = AecInstructionBlock.MergeForPortableTarget(
+            "Existing instructions.\n"u8.ToArray(), original.Repository,
+            RenderCommand.CurrentPlatform(), includeChatGptGuidance: true);
+        var binding = Assert.IsType<AecInstructionBlock.RepositoryBinding>(
+            AecInstructionBlock.ReadRepositoryBinding(current));
+        var currentMarker = FormattableString.Invariant($"<!-- AEC:BEGIN version={binding.Version} -->");
+        var future = AecInstructionBlock.HighestSupportedVersion + 1;
+        var futureMarker = FormattableString.Invariant($"<!-- AEC:BEGIN version={future} -->");
+        var text = System.Text.Encoding.UTF8.GetString(current);
+        Assert.Contains(currentMarker, text, StringComparison.Ordinal);
+        var runtime = System.Text.Encoding.UTF8.GetBytes(text.Replace(currentMarker, futureMarker, StringComparison.Ordinal));
+        File.WriteAllBytes(original.CodexRuntime, runtime);
+
+        var result = RunGuided(next.Repository, original.CodexHome, original.CopilotHome, "yes\n");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("newer unsupported AEC block version", result.Error, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(next.Repository));
+        Assert.Equal(runtime, File.ReadAllBytes(original.CodexRuntime));
+        Assert.Equal(originalHead, original.Head());
+        Assert.Empty(TestGit.Run(original.Repository, "status", "--porcelain").Output);
+    }
+
     [Fact]
     public void GuidedInitAttachesToACloneOfACopilotOnlyBootstrap()
     {
