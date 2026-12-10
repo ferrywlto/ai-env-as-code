@@ -2,6 +2,13 @@
 
 ## Current progress
 
+- [ ] **Confirm repository changes during fresh guided setup.**
+  [#57](https://github.com/ferrywlto/ai-env-as-code/issues/57) accepts supported
+  portable instruction blocks when preparing a new repository. Guided setup
+  confirms each existing binding change before its setup commit. On macOS
+  ARM64, 224 focused tests passed, including all six new cases. Next, review
+  the change and repeat the Windows reproduction on the new build.
+
 - [x] **Back up and apply personal skills through guided init.**
   [#54](https://github.com/ferrywlto/ai-env-as-code/issues/54) includes personal
   skills in first-machine review and deploys committed skills to attached

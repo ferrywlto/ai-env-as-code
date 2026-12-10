@@ -2,8 +2,15 @@ namespace Aec;
 
 internal static class LocalRepositoryBinding
 {
-    internal static bool ConfirmChange(string existing, string selected, TextReader input, TextWriter output)
+    internal static bool ConfirmChange(string existing, string selected, TextReader input, TextWriter output,
+        string? approvedPreviousRepository = null)
     {
+        if (approvedPreviousRepository is not null &&
+            AecInstructionBlock.RepositoryPathsEqual(existing, approvedPreviousRepository))
+        {
+            return true;
+        }
+
         output.WriteLine($"AEC was bound to {existing}, do you want to use {selected} for this local setup? [yes/no]");
         output.Flush();
         return string.Equals(input.ReadLine()?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
