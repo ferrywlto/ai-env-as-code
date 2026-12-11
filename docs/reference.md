@@ -672,6 +672,16 @@ approve replacement. If you decline, completed instruction setup stays in
 place and you can rerun init to apply the skills later. Unrelated local skills
 are preserved.
 
+On a first Linux ARM64 checkout of a macOS-only repository, run
+`aec init --repo ABSOLUTE_PATH` and accept enrollment for the first harness.
+Confirm the checkout path change when prompted. If the Linux platform policy
+is missing, AEC creates an empty `environment/platforms/linux-arm64/policy.md`
+alongside the first Linux target. Review and commit the listed files, then rerun
+init. If both harnesses are installed, accept enrollment for the second harness,
+commit its target after review, and rerun init again to apply both committed
+targets. Use `aec codex status --repo ABSOLUTE_PATH` and
+`aec copilot status --repo ABSOLUTE_PATH` to confirm that both report `in_sync`.
+
 Provider-specific init remains available for targeted setup. When called
 directly, it recommends guided init for ordinary machine setup. ChatGPT uses a
 separate manual scaffold.

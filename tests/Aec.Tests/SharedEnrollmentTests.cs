@@ -693,6 +693,111 @@ public sealed class SharedEnrollmentTests
             "--home", layout.CodexHome).Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Keep the destination platform policy.\n")]
+    public void GuidedInitEnrollsBothProvidersOnAFirstPlatform(string? existingPolicy)
+    {
+        using var layout = new EnrollmentLayout();
+        layout.InitializeCopilot();
+        layout.CommitAuthoredSources("codex", includePlatformPolicy: false);
+        layout.CommitAuthoredSources("copilot", includePlatformPolicy: false);
+
+        var platform = RenderCommand.CurrentPlatform();
+        var sourcePlatform = platform == AecIdentifiers.MacOsArm64
+            ? AecIdentifiers.LinuxArm64
+            : AecIdentifiers.MacOsArm64;
+        var sourcePolicy = $"environment/platforms/{sourcePlatform}/policy.md";
+        const string sourceInstructions = "Source platform instructions.\n";
+        WriteSourceFile(sourcePolicy, sourceInstructions);
+        var shared = File.ReadAllText(layout.SharedSource);
+        foreach (var provider in new[] { "codex", "copilot" })
+        {
+            var target = layout.TargetRelativePath(provider).Replace(
+                $"targets/{platform}/", $"targets/{sourcePlatform}/", StringComparison.Ordinal);
+            WriteSourceFile(target, InstructionSections.Render(
+                shared, sourceInstructions, File.ReadAllText(layout.OverlayPath(provider))));
+        }
+        if (existingPolicy is not null)
+            WriteSourceFile(layout.PlatformRelativePath, existingPolicy);
+        layout.CommitSetupFiles("environment");
+
+        var root = Path.GetDirectoryName(layout.Repository)!;
+        var clone = Path.Combine(root, "destination");
+        CloneWithoutConversion(layout.Repository, clone);
+        var codexHome = Directory.CreateDirectory(Path.Combine(root, "destination-codex")).FullName;
+        var copilotHome = Directory.CreateDirectory(Path.Combine(root, "destination-copilot")).FullName;
+        var policyPath = Path.Combine(clone, layout.PlatformRelativePath);
+        var expectedPolicy = existingPolicy ?? string.Empty;
+
+        var head = layout.Head();
+        foreach (var provider in new[] { "codex", "copilot" })
+        {
+            var relativeTarget = layout.TargetRelativePath(provider);
+            var targetPath = Path.Combine(clone, relativeTarget);
+            var prepared = RunGuided(clone, codexHome, copilotHome, "yes\nyes\n");
+            Assert.True(prepared.ExitCode == 0, prepared.Error);
+            Assert.Contains($"enrolled {relativeTarget}", prepared.Output, StringComparison.Ordinal);
+            Assert.Contains("paused for review", prepared.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain(": applied", prepared.Output, StringComparison.Ordinal);
+            Assert.Equal(expectedPolicy, File.ReadAllText(policyPath));
+
+            var reviewFiles = new[] { relativeTarget };
+            if (provider == "codex" && existingPolicy is null)
+            {
+                Assert.Contains($"created {layout.PlatformRelativePath}", prepared.Output, StringComparison.Ordinal);
+                reviewFiles = [layout.PlatformRelativePath, relativeTarget];
+            }
+            else
+            {
+                Assert.DoesNotContain($"created {layout.PlatformRelativePath}", prepared.Output, StringComparison.Ordinal);
+            }
+
+            var target = File.ReadAllBytes(targetPath);
+            var retry = RunGuided(clone, codexHome, copilotHome, "");
+            Assert.True(retry.ExitCode == 0, retry.Error);
+            Assert.Contains("paused for review", retry.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain(": applied", retry.Output, StringComparison.Ordinal);
+            Assert.Equal(head, Git("rev-parse", "HEAD").Trim());
+            Assert.Equal(target, File.ReadAllBytes(targetPath));
+            Assert.Equal(expectedPolicy, File.ReadAllText(policyPath));
+
+            Git(["add", "--", .. reviewFiles]);
+            Git("commit", "-m", $"Review {provider} enrollment");
+            head = Git("rev-parse", "HEAD").Trim();
+        }
+
+        for (var run = 0; run < 2; run++)
+        {
+            var completed = RunGuided(clone, codexHome, copilotHome, "");
+            Assert.True(completed.ExitCode == 0, completed.Error);
+            Assert.Contains("codex: unchanged", completed.Output, StringComparison.Ordinal);
+            Assert.Contains("copilot: unchanged", completed.Output, StringComparison.Ordinal);
+        }
+        AssertInSync("codex", codexHome);
+        AssertInSync("copilot", copilotHome);
+        Assert.Equal(head, Git("rev-parse", "HEAD").Trim());
+        Assert.Empty(Git("status", "--porcelain"));
+
+        void WriteSourceFile(string relativePath, string content)
+        {
+            var path = Path.Combine(layout.Repository, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+
+        string Git(params string[] arguments) =>
+            GitProcess.RunRequired(clone, "Could not update or inspect the enrollment fixture", arguments).Output;
+
+        void AssertInSync(string provider, string home)
+        {
+            var status = TestApplication.Run(provider, "status", "--repo", clone, "--home", home);
+            Assert.True(status.ExitCode == 0, status.Error);
+            Assert.Contains("in_sync", status.Output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void GuidedInitAppliesOnlyAttachedProvidersWhenAnotherEnrollmentIsDeclined()
     {
