@@ -98,8 +98,7 @@ internal static class MigrationLegacyCaptureCommitter
             MigrationFastForward.EnsureSafeGitConfiguration(repository);
             if (GitRepository.ResolveHeadCommit(repository) != expectedHead ||
                 MigrationLegacyCapturePreview.ReadBranch(repository) != reviewed.Branch ||
-                AecApplication.ReadOptionalTextFile(Path.Combine(repository, MigrationPreflight.FormatRelativePath),
-                    "Repository format marker") is not null ||
+                MigrationPreflight.HasWorkingMarker(repository) ||
                 !MigrationHarnessSelection.Read(fresh.Preparation.Preflight with { Commit = expectedHead })
                     .SequenceEqual(fresh.Preparation.Harnesses))
             {

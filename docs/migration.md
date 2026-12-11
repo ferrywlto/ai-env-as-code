@@ -1,6 +1,6 @@
-# Migration to AEC 2.0
+# Migration to AEC data format 2.0
 
-Move an existing 1.x data repository to the shared-instruction layout.
+Use AEC 3.3 to move an existing 1.x data repository to the shared-instruction layout.
 Installing a new AEC executable alone does not migrate your data.
 See also the [reference](reference.md) and [README](../README.md).
 
@@ -56,7 +56,8 @@ aec migrate 2.0 --repo ABSOLUTE_PATH
    keep affected harnesses and other writers closed.
 4. **Review, then type exactly `DONE`.** AEC validates and commits the sources
    and targets, updates the selected harnesses, and checks their status. It
-   records data format `2.0` only after all checks pass.
+   commits `.aec-data-format` containing `2.0` followed by a newline only
+   after all checks pass.
 
 Only confirmed local harness bindings on the current platform are selected;
 folders in the repository alone do not select a harness. Unrelated settings,
@@ -68,12 +69,32 @@ error; there is no resume flag. If Ctrl+C is pressed while input is waiting,
 press Enter to release the pending read. Rehearse on disposable copies before
 using real data.
 
+### Data format marker
+
+Migration recognizes either committed `.aec-data-format` or the older committed
+`.aec-version` as data format `2.0`. Existing repositories can keep their marker.
+Migration stops if both names are present or if a marker is uncommitted, staged,
+missing from the working tree, or changed from its committed bytes by Git
+checkout conversion or other edits.
+
+Maintainers who want the new filename can rename it once every machine using
+the data repository has upgraded to AEC 3.3 or newer. Start from a clean working
+tree and run these commands from the data repository root.
+
+```sh
+git mv .aec-version .aec-data-format
+git diff --cached --find-renames -- .aec-version .aec-data-format
+```
+
+Review the staged change, confirm it only renames the file, and commit the
+rename. The contents stay `2.0` followed by a newline.
+
 ### If migration stops
 
 Migration does not undo completed steps. It may leave changed files, staged
 changes, local commits, or updated harness files. Inspect these before retrying.
-An uncommitted `.aec-version` file can block the next attempt; resolve it
-explicitly. A new invocation starts from the beginning.
+Resolve any uncommitted `.aec-data-format` or `.aec-version` before retrying.
+A new invocation starts from the beginning.
 
 <details>
 <summary>For maintainers: implementation checks</summary>
@@ -87,7 +108,7 @@ The command checks inputs again before each write. Its main stages are:
 | Edit | Prepare missing source files. Preserve existing edits unless the user explicitly chooses Overwrite. Staged or unrelated edits block writing. |
 | Commit | Validate reviewed sources, regenerate affected targets, and commit only the selected paths. |
 | Apply | Update Codex, then Copilot when selected. Preserve unrelated settings. Stop later updates if one fails. |
-| Complete | Require every selected provider to report `in_sync`, then commit `.aec-version`. |
+| Complete | Require every selected provider to report `in_sync`, then commit `.aec-data-format`. |
 
 Writes are protected per file, not as one all-or-nothing operation. A failure
 retains the completed work for inspection. Checks do not lock out other tools.
@@ -118,7 +139,7 @@ flowchart TD
     Apply --> Status["Status: in_sync<br/>Review unchanged legacy files and backups"]
 ```
 
-This is the manual migration to the **2.0 data format** using v3 CLI syntax.
+This is the manual migration to the **2.0 data format** using AEC 3.3 CLI syntax.
 Installing the executable or upgrading a skill does not migrate the data. Instruction classification is manual in both migration flows.
 Meet the [migration operating precondition](#migration-operating-precondition)
 before starting this sequence; current individual commands do not print the

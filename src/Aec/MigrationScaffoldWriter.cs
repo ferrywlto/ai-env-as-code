@@ -131,7 +131,7 @@ internal static class MigrationScaffoldWriter
 
     private static void VerifyMarkerAbsent(string repository)
     {
-        if (ReadFile(Path.Combine(repository, MigrationPreflight.FormatRelativePath)) is not null)
+        if (MigrationPreflight.HasWorkingMarker(repository))
             throw new InvalidOperationException("Migration completion marker appeared during scaffold creation.");
     }
 

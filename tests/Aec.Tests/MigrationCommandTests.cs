@@ -50,12 +50,12 @@ public sealed class MigrationCommandTests
         var exitCode = AecApplication.Run(["migrate", "2.0", "--repo", layout.Repository],
             input, output, error);
 
-        var marker = Path.Combine(layout.Repository, ".aec-version");
+        var marker = Path.Combine(layout.Repository, ".aec-data-format");
         Assert.Equal(confirm ? 0 : 1, exitCode);
         Assert.Equal(confirm, File.Exists(marker));
         Assert.Equal(confirm, output.ToString().Contains("Migration completed", StringComparison.Ordinal));
         if (confirm)
-            Assert.Equal("2.0", File.ReadAllText(marker).Trim());
+            Assert.Equal("2.0\n", File.ReadAllText(marker));
         else
             Assert.Equal(original, layout.Files.Head());
     }
@@ -77,8 +77,8 @@ public sealed class MigrationCommandTests
         Assert.Contains("type exactly DONE", retryOutput.ToString(), StringComparison.Ordinal);
         Assert.Contains("Migration completed at ", retryOutput.ToString(), StringComparison.Ordinal);
         Assert.Equal(draft, File.ReadAllText(Path.Combine(layout.Repository, SharedDraftPath)));
-        Assert.Equal("2.0\n", File.ReadAllText(Path.Combine(layout.Repository, ".aec-version")));
-        Assert.Equal(".aec-version", layout.Files.Git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").Trim());
+        Assert.Equal("2.0\n", File.ReadAllText(Path.Combine(layout.Repository, ".aec-data-format")));
+        Assert.Equal(".aec-data-format", layout.Files.Git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").Trim());
         Assert.Empty(layout.Files.Git("status", "--porcelain"));
     }
 
@@ -111,7 +111,7 @@ public sealed class MigrationCommandTests
         layout.Files.Write("environment/providers/copilot/overlay.md", string.Empty);
     }
 
-    internal static void FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery()
+    internal static void FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery(string blockedPath)
     {
         // The fixture already has the committed target and applied runtime
         // that exist immediately before a migration publishes its marker.
@@ -120,11 +120,11 @@ public sealed class MigrationCommandTests
         var dataHead = layout.Files.Head();
         var runtime = layout.Files.RuntimeBytes();
         var exclude = Path.Combine(layout.Repository, ".git", "info", "exclude");
-        File.WriteAllText(exclude, "/.aec-version\n");
-        var marker = Path.Combine(layout.Repository, ".aec-version");
-        File.WriteAllText(marker, "2.0\n");
+        File.WriteAllText(exclude, $"/{blockedPath}\n");
+        var blockedMarker = Path.Combine(layout.Repository, blockedPath);
+        File.WriteAllText(blockedMarker, "2.0\n");
         string[] args = ["migrate", "2.0", "--repo", layout.Repository];
-        Assert.Empty(layout.Files.Git("ls-tree", "HEAD", "--", ".aec-version"));
+        Assert.Empty(layout.Files.Git("ls-tree", "HEAD", "--", blockedPath));
         using var blockedInput = new StringReader("DONE\n");
         using var blockedError = new StringWriter();
 
@@ -133,7 +133,7 @@ public sealed class MigrationCommandTests
         Assert.Contains("Repository format marker", blockedError.ToString(), StringComparison.Ordinal);
         Assert.Equal("DONE", blockedInput.ReadLine());
 
-        File.Delete(marker);
+        File.Delete(blockedMarker);
         File.Delete(exclude);
         using var retryInput = new StringReader("DONE\n");
         using var retryError = new StringWriter();
@@ -141,8 +141,9 @@ public sealed class MigrationCommandTests
 
         Assert.True(retryExit == 0, retryError.ToString());
         Assert.Equal(dataHead, layout.Files.Git("rev-parse", "HEAD^").Trim());
-        Assert.Equal("2.0\n", File.ReadAllText(marker));
-        Assert.Equal(".aec-version", layout.Files.Git(
+        Assert.Equal("2.0\n", File.ReadAllText(Path.Combine(layout.Repository, ".aec-data-format")));
+        Assert.False(File.Exists(Path.Combine(layout.Repository, ".aec-version")));
+        Assert.Equal(".aec-data-format", layout.Files.Git(
             "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").Trim());
         Assert.Empty(layout.Files.Git("status", "--porcelain"));
         layout.Files.AssertRuntime(runtime);

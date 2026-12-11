@@ -14,10 +14,12 @@ public sealed class RegressionFollowupTests
     public void DriftAfterFirstProviderStopsSecondAndReportsPartialState(string mutation) =>
         MigrationApplyCoordinatorTests.DriftAfterFirstProviderStopsSecondAndReportsPartialState(mutation);
 
-    [Fact]
+    [Theory]
+    [InlineData(".aec-data-format")]
+    [InlineData(".aec-version")]
     [Trait("Category", "LegacyMigration")]
-    public void FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery() =>
-        MigrationCommandTests.FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery();
+    public void FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery(string blockedPath) =>
+        MigrationCommandTests.FreshInvocationRefusesUncommittedMarkerThenKeepsPriorCommitsOnRecovery(blockedPath);
 
     [Fact]
     [Trait("Category", "LegacyMigration")]

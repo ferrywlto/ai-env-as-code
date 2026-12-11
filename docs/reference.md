@@ -4,8 +4,9 @@ This is the command and workflow reference. Detailed [migration](migration.md) a
 [build and test](development.md) guides are separate.
 For the diagram-first overview, see the [project README](../README.md).
 Shell commands with relative paths assume the engine repository root unless
-their section says otherwise. The command forms below use AEC 3.2. The data
-migration target remains `2.0`.
+their section says otherwise. The command forms below use AEC 3.3. The data
+migration target remains `2.0`. See the [migration guide](migration.md#data-format-marker)
+for the `.aec-data-format` marker and compatibility with `.aec-version`.
 
 AEC keeps instructions in a Git repository and copies reviewed, committed
 versions to your local AI tools. See the [README](../README.md) for the workflow.
@@ -79,6 +80,7 @@ used by your local AI tool. Safety checks and previews do not apply changes.
 | 3.0.0-alpha.1 | Provider-first CLI and bundled skill maintenance across enrolled harnesses |
 | 3.1.0-alpha.1 | Read-only audit of personal skill file dependencies |
 | 3.2 | Apply committed instructions across enrolled providers and build and install with one platform helper |
+| 3.3 | Guided setup improvements and the `.aec-data-format` marker for fresh migrations |
 
 </details>
 
@@ -478,8 +480,8 @@ definitions and paths constructed by scripts are outside this check.
 
 ## Apply to enrolled providers
 
-AEC 3.2 can apply the selected data checkout to both enrolled local harnesses
-in one invocation:
+Apply the selected data checkout to both enrolled local harnesses in one
+invocation:
 
 ```text
 aec apply --repo ABSOLUTE_PATH

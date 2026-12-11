@@ -26,7 +26,7 @@ public sealed class MigrationCompletionPreviewTests
             else Assert.Equal(selected, Assert.Single(preview.Providers).Provider);
             Assert.All(preview.Providers, item => Assert.True(item.Status.InSync));
             Assert.Equal("2.0\n", preview.MarkerContent);
-            Assert.Equal(".aec-version", MigrationCompletionPreview.MarkerRelativePath);
+            Assert.Equal(".aec-data-format", MigrationCompletionPreview.MarkerRelativePath);
             Assert.Equal("100644", MigrationCompletionPreview.MarkerGitMode);
             Assert.False(File.Exists(Path.Combine(layout.Repository, MigrationCompletionPreview.MarkerRelativePath)));
             Assert.Equal(File.ReadAllBytes(Path.Combine(layout.Repository, ".git", "index")), preview.Index);

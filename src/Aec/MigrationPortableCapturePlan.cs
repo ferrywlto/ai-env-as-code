@@ -170,9 +170,7 @@ internal sealed class MigrationPortableCapturePlan
 
     private void VerifyCompletionMarkerAbsent()
     {
-        var markerPath = Path.Combine(Repository, MigrationPreflight.FormatRelativePath);
-        var markerContent = ReadFile(markerPath);
-        if (markerContent is not null)
+        if (MigrationPreflight.HasWorkingMarker(Repository))
         {
             throw new InvalidOperationException("Migration completion marker appeared during capture; no further files will be replaced.");
         }

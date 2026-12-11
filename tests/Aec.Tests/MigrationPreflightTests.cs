@@ -75,12 +75,14 @@ public sealed class MigrationPreflightTests
     }
 
     [Theory]
-    [InlineData("2.0", "already 2.0")]
-    [InlineData("1.0", "downgrade")]
+    [InlineData(".aec-data-format", "2.0", "already 2.0")]
+    [InlineData(".aec-version", "2.0", "already 2.0")]
+    [InlineData(".aec-data-format", "1.0", "downgrade")]
+    [InlineData(".aec-version", "1.0", "downgrade")]
     [Trait("Category", "LegacyMigration")]
-    public void CommittedCompletionMarkerControlsCurrentVersion(string target, string expected)
+    public void CommittedCompletionMarkerControlsCurrentVersion(string marker, string target, string expected)
     {
-        using var layout = new MigrationLayout();
+        using var layout = new MigrationLayout(marker: marker);
         layout.WriteMarker("2.0\n", commit: true);
 
         layout.AssertNoChanges(() =>
@@ -160,16 +162,18 @@ public sealed class MigrationPreflightTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(".aec-data-format", false)]
+    [InlineData(".aec-data-format", true)]
+    [InlineData(".aec-version", false)]
+    [InlineData(".aec-version", true)]
     [Trait("Category", "LegacyMigration")]
-    public void UncommittedMarkerCannotAssertCompletion(bool staged)
+    public void UncommittedMarkerCannotAssertCompletion(string marker, bool staged)
     {
-        using var layout = new MigrationLayout();
+        using var layout = new MigrationLayout(marker: marker);
         layout.WriteMarker("2.0\n");
         if (staged)
         {
-            layout.Git("add", "--", MigrationPreflight.FormatRelativePath);
+            layout.Git("add", "--", marker);
         }
 
         layout.AssertNoChanges(() =>
@@ -181,17 +185,19 @@ public sealed class MigrationPreflightTests
     }
 
     [Theory]
-    [InlineData(false, "unstaged changes")]
-    [InlineData(true, "staged changes")]
+    [InlineData(".aec-data-format", false, "unstaged changes")]
+    [InlineData(".aec-data-format", true, "staged changes")]
+    [InlineData(".aec-version", false, "unstaged changes")]
+    [InlineData(".aec-version", true, "staged changes")]
     [Trait("Category", "LegacyMigration")]
-    public void EditedMarkerDoesNotFallBackToLegacy(bool staged, string expected)
+    public void EditedMarkerDoesNotFallBackToLegacy(string marker, bool staged, string expected)
     {
-        using var layout = new MigrationLayout();
+        using var layout = new MigrationLayout(marker: marker);
         layout.WriteMarker("2.0\n", commit: true);
         layout.WriteMarker("1.0\n");
         if (staged)
         {
-            layout.Git("add", "--", MigrationPreflight.FormatRelativePath);
+            layout.Git("add", "--", marker);
         }
 
         layout.AssertNoChanges(() =>
@@ -202,16 +208,83 @@ public sealed class MigrationPreflightTests
         });
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(".aec-data-format")]
+    [InlineData(".aec-version")]
     [Trait("Category", "LegacyMigration")]
-    public void DeletedMarkerDoesNotFallBackToLegacy()
+    public void DeletedMarkerDoesNotFallBackToLegacy(string marker)
     {
-        using var layout = new MigrationLayout();
+        using var layout = new MigrationLayout(marker: marker);
         layout.WriteMarker("2.0\n", commit: true);
         File.Delete(layout.MarkerPath);
 
         layout.AssertNoChanges(() => Assert.Throws<FileNotFoundException>(() =>
             MigrationPreflight.Read(layout.Repository, "2.0")));
+    }
+
+    [Theory]
+    [InlineData(".aec-data-format")]
+    [InlineData(".aec-version")]
+    [Trait("Category", "LegacyMigration")]
+    public void StagedMarkerMissingFromCheckoutDoesNotFallBackToLegacy(string marker)
+    {
+        using var layout = new MigrationLayout(marker: marker);
+        layout.WriteMarker("2.0\n");
+        layout.Git("add", "--", marker);
+        File.Delete(layout.MarkerPath);
+
+        layout.AssertNoChanges(() => Assert.Throws<FileNotFoundException>(() =>
+            MigrationPreflight.Read(layout.Repository, "2.0")));
+    }
+
+    [Theory]
+    [InlineData(".aec-data-format")]
+    [InlineData(".aec-version")]
+    [Trait("Category", "LegacyMigration")]
+    public void GitNormalizedMarkerMustStillMatchTheCommittedBytes(string marker)
+    {
+        using var layout = new MigrationLayout(marker: marker);
+        File.WriteAllText(Path.Combine(layout.Repository, ".gitattributes"), $"{marker} text eol=crlf\n");
+        layout.Commit(".gitattributes");
+        layout.WriteMarker("2.0\r\n", commit: true);
+        Assert.Empty(layout.Git("status", "--porcelain", "--", marker));
+
+        layout.AssertNoChanges(() =>
+        {
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                MigrationPreflight.Read(layout.Repository, "2.0"));
+            Assert.Contains("bytes do not exactly match the committed Git blob", error.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("committed")]
+    [InlineData("untracked")]
+    [InlineData("index-only")]
+    [Trait("Category", "LegacyMigration")]
+    public void BothMarkerPathsAreAmbiguous(string legacyState)
+    {
+        using var layout = new MigrationLayout(marker: ".aec-data-format");
+        layout.WriteMarker("2.0\n", commit: true);
+        const string legacyMarker = ".aec-version";
+        var legacyPath = Path.Combine(layout.Repository, legacyMarker);
+        File.WriteAllText(legacyPath, "2.0\n");
+        if (legacyState == "committed")
+        {
+            layout.Commit(legacyMarker);
+        }
+        if (legacyState == "index-only")
+        {
+            layout.Git("add", "--", legacyMarker);
+            File.Delete(legacyPath);
+        }
+
+        layout.AssertNoChanges(() =>
+        {
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                MigrationPreflight.Read(layout.Repository, "2.0"));
+            Assert.Contains("contains both .aec-data-format and .aec-version", error.Message, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -266,9 +339,11 @@ public sealed class MigrationPreflightTests
     private sealed class MigrationLayout : IDisposable
     {
         private readonly string root;
+        private readonly string marker;
 
-        public MigrationLayout(bool initialize = true)
+        public MigrationLayout(bool initialize = true, string marker = MigrationPreflight.FormatRelativePath)
         {
+            this.marker = marker;
             root = Path.Combine(TestTemporaryDirectory.Root,
                 "aec-migration-preflight-tests", Guid.NewGuid().ToString("N"));
             Repository = Path.Combine(root, "data");
@@ -288,7 +363,7 @@ public sealed class MigrationPreflightTests
         }
 
         public string Repository { get; }
-        public string MarkerPath => Path.Combine(Repository, MigrationPreflight.FormatRelativePath);
+        public string MarkerPath => Path.Combine(Repository, marker);
         public string Head() => Git("rev-parse", "HEAD").Trim();
 
         public void WriteMarker(string content, bool commit = false)
@@ -296,7 +371,7 @@ public sealed class MigrationPreflightTests
             File.WriteAllText(MarkerPath, content);
             if (commit)
             {
-                Commit(MigrationPreflight.FormatRelativePath);
+                Commit(marker);
             }
         }
 
