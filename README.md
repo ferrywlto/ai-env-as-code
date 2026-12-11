@@ -38,12 +38,11 @@ flowchart LR
     Targets -->|Provider apply| Runtime[Local harness]
 ```
 
-`render` changes neither runtime nor Git history. `init --enroll-shared`
-creates one target from reviewed, committed sources without deploying or
-committing it. Codex and Copilot `status` and `apply` use enrolled committed
-targets; `backup` can attribute a changed instruction section to its source.
-See the [backup reference](docs/reference.md#backup) for provider-specific details.
-Ordinary provider `init` retains its provider-specific flow.
+`render` changes neither runtime nor Git history. Use
+[guided init](docs/reference.md#guided-init) to enroll Codex and Copilot.
+Their `status` and `apply` commands use enrolled committed targets;
+`backup` can attribute a changed instruction section to its source. See
+the [backup reference](docs/reference.md#backup) for provider-specific details.
 
 After updating the data checkout on another machine, apply its committed
 targets to enrolled Codex and GitHub Copilot CLI homes. For a machine with both
@@ -110,6 +109,8 @@ approving the setup commit. For an existing repository, init offers to prepare
 missing targets for review. When setup finishes, init applies committed
 current-platform targets and personal skills. It asks for confirmation before
 replacing local skill directories. See the [setup guide](docs/reference.md#guided-init).
+If both harnesses already use another checkout, see how to
+[switch data repositories after guided init](docs/reference.md#switch-data-repositories-after-guided-init).
 
 For an existing 1.x repository, the explicitly authorized
 `aec migrate 2.0 --repo ABSOLUTE_PATH` prepares sources, waits for exact `DONE`,

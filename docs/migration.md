@@ -155,7 +155,10 @@ Copilot source, enrollment, and deployment when that harness is not used.
    and `environment/providers/chatgpt/`. Review the new files, stage their exact
    paths, inspect the staged diff, and separately approve their source commit.
 4. Enroll **one provider at a time**, then review and separately commit its exact
-   target before enrolling another. Enrollment writes no runtime or Git commit:
+   target before enrolling another. This manual procedure uses the legacy
+   `--enroll-shared` flag so target generation can happen before deployment.
+   For normal enrollment, use [guided init](reference.md#guided-init).
+   This step writes no runtime files and creates no Git commit:
 
    ```text
    aec codex init --repo ABSOLUTE_PATH --enroll-shared
