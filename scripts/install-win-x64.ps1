@@ -68,7 +68,7 @@ while ($null -ne $ancestor) {
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $artifact = Join-Path $repoRoot 'artifacts/aec-win-x64/aec.exe'
 $target = Join-Path $InstallDir 'aec.exe'
-$uninstaller = Join-Path $PSScriptRoot 'uninstall-aec-win-x64.ps1'
+$uninstaller = Join-Path $PSScriptRoot 'uninstall-aec.ps1'
 $marker = '# AEC generated Windows uninstaller version=1'
 
 Assert-OrdinaryFileOrMissing $artifact 'Build artifact'
@@ -107,7 +107,7 @@ $expectedHash = '__AEC_HASH__'
 $expectedHelper = '__AEC_HELPER__'
 
 if ($args.Count -ne 0) {
-    throw 'Usage: ./scripts/uninstall-aec-win-x64.ps1 [-CodexHome ABSOLUTE_PATH]'
+    throw 'Usage: ./scripts/uninstall-aec.ps1 [-CodexHome ABSOLUTE_PATH]'
 }
 if (-not [string]::Equals(
         [System.IO.Path]::GetFullPath($PSCommandPath), $expectedHelper,

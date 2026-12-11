@@ -28,6 +28,8 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 scripts/uninstall-aec.sh
+scripts/uninstall-aec.ps1
+# Generated helpers from earlier installers
 scripts/uninstall-aec-win-x64.ps1
 scripts/uninstall-aec-linux-arm64.sh
 

@@ -86,7 +86,7 @@ try {
     $null = New-Item -ItemType Directory -Path $artifactDir -Force
     $installer = Join-Path $scriptsDir 'install-win-x64.ps1'
     $artifact = Join-Path $artifactDir 'aec.exe'
-    $uninstaller = Join-Path $scriptsDir 'uninstall-aec-win-x64.ps1'
+    $uninstaller = Join-Path $scriptsDir 'uninstall-aec.ps1'
     Copy-Item -LiteralPath $sourceInstaller -Destination $installer
     Copy-Item -LiteralPath $sourceArtifact -Destination $artifact
     $expectedHash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
@@ -415,7 +415,7 @@ try {
     $null = New-Item -ItemType Directory -Path $conflictArtifactDir -Force
     Copy-Item -LiteralPath $sourceInstaller -Destination (Join-Path $conflictScripts 'install-win-x64.ps1')
     Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $conflictArtifactDir 'aec.exe')
-    $personalHelper = Join-Path $conflictScripts 'uninstall-aec-win-x64.ps1'
+    $personalHelper = Join-Path $conflictScripts 'uninstall-aec.ps1'
     [System.IO.File]::WriteAllText($personalHelper, 'personal script')
     $conflictTarget = Join-Path $testRoot 'conflict/bin/aec.exe'
     Assert-Throws {

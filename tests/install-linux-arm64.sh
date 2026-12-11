@@ -44,7 +44,7 @@ cp "$source_artifact" "$source_root/artifacts/aec-linux-arm64/aec"
 chmod 0755 "$source_root/scripts/install-linux-arm64.sh" "$source_root/artifacts/aec-linux-arm64/aec"
 
 installer="$source_root/scripts/install-linux-arm64.sh"
-uninstaller="$source_root/scripts/uninstall-aec-linux-arm64.sh"
+uninstaller="$source_root/scripts/uninstall-aec.sh"
 export HOME="$test_root/home"
 default_target="$HOME/.local/bin/aec"
 
@@ -405,7 +405,7 @@ mkdir -p "$conflict_root/scripts" "$conflict_root/artifacts/aec-linux-arm64"
 cp "$source_installer" "$conflict_root/scripts/install-linux-arm64.sh"
 cp "$source_artifact" "$conflict_root/artifacts/aec-linux-arm64/aec"
 chmod 0755 "$conflict_root/scripts/install-linux-arm64.sh" "$conflict_root/artifacts/aec-linux-arm64/aec"
-printf 'personal script\n' >"$conflict_root/scripts/uninstall-aec-linux-arm64.sh"
+printf 'personal script\n' >"$conflict_root/scripts/uninstall-aec.sh"
 if "$conflict_root/scripts/install-linux-arm64.sh" --install-dir "$test_root/conflict/bin" >/dev/null 2>"$test_root/conflict-error"; then
   fail "installer overwrote a personal helper"
 fi

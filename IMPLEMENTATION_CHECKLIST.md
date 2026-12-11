@@ -2,6 +2,16 @@
 
 ## Current progress
 
+- [x] **Refresh and shorten the AEC 3.4 documentation.**
+  [#63](https://github.com/ferrywlto/ai-env-as-code/issues/63) updates the CLI
+  to `3.4.0` and condenses the public guides and landing page. Three version
+  tests and the local macOS ARM64 Native AOT installer and migration smoke
+  passed. The landing page includes the product roadmap and harness-by-platform
+  matrix. Internal links and desktop and mobile layouts were checked. Aligned
+  the generated uninstaller names, verified the Linux ARM64 smoke with the
+  managed CLI, and parsed the Windows scripts with PowerShell. Ferry approved
+  the changes and authorized merging.
+
 - [x] **Rename the AEC data format marker and bump the CLI to 3.3.**
   [#53](https://github.com/ferrywlto/ai-env-as-code/issues/53) writes
   `.aec-data-format` on fresh migration and recognizes either committed marker
