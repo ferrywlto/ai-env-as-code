@@ -541,9 +541,9 @@ printf '%s\n' 'Copilot migration fixture.' >"$migration_copilot/copilot-instruct
 
     assert_file_equals "$test_root/migration-draft" "$migration_repo/environment/shared/instructions.md"
     printf '2.0\n' >"$test_root/migration-marker-expected"
-    git -C "$migration_repo" show HEAD:.aec-version >"$test_root/migration-marker"
+    git -C "$migration_repo" show HEAD:.aec-data-format >"$test_root/migration-marker"
     assert_file_equals "$test_root/migration-marker-expected" "$test_root/migration-marker"
-    [ "$(git -C "$migration_repo" diff-tree --no-commit-id --name-only -r HEAD)" = .aec-version ] || \
+    [ "$(git -C "$migration_repo" diff-tree --no-commit-id --name-only -r HEAD)" = .aec-data-format ] || \
         fail "migration completion commit included unexpected paths"
     [ -z "$(git -C "$migration_repo" status --porcelain)" ] || fail "migration left repository changes"
     [ "$(git --git-dir="$migration_remote" rev-parse HEAD)" = "$migration_base" ] || \

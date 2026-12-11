@@ -75,6 +75,7 @@ public sealed class MigrationDirtySectionsTests
     [InlineData("environment/providers/codex/AGENTS.md")]
     [InlineData("environment/providers/codex/config.toml")]
     [InlineData(".aec-version")]
+    [InlineData(".aec-data-format")]
     [Trait("Category", "LegacyMigration")]
     public void OtherDirtyPathsStopRatherThanOfferOverwrite(string path)
     {

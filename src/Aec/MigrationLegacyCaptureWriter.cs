@@ -50,8 +50,7 @@ internal static class MigrationLegacyCaptureWriter
             {
                 throw new InvalidOperationException("Git HEAD, branch or index changed; no further capture files will be replaced.");
             }
-            if (AecApplication.ReadOptionalTextFile(Path.Combine(repository, MigrationPreflight.FormatRelativePath),
-                "Repository format marker") is not null)
+            if (MigrationPreflight.HasWorkingMarker(repository))
             {
                 throw new InvalidOperationException("Repository format marker appeared during legacy capture.");
             }

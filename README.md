@@ -9,8 +9,9 @@ may fetch and fast-forward its tracked default branch. It never pushes.
 Bundled skills can coordinate remote checks and an explicitly approved push
 without depending on GitHub or GitLab.
 
-These examples use AEC 3.2. The shared-instruction data format and the
-migration target are both `2.0`.
+These examples use AEC 3.3. The shared-instruction data format remains `2.0`.
+Fresh migrations record it in `.aec-data-format`. Existing repositories can
+keep their committed `.aec-version` marker.
 
 ## How it works today
 
@@ -213,6 +214,7 @@ timeline
         3.0 Part 2 : Personal skills across Codex and Copilot CLI
         3.1 alpha : Personal skill dependency audit
         3.2 : One apply command for enrolled providers
+        3.3 : Guided setup improvements and a clearer data format marker
     section Planned
         Later : Gemini and Claude integration
 ```

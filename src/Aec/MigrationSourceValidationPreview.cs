@@ -114,7 +114,7 @@ internal sealed record MigrationSourceValidationPreview(MigrationPreparation Pre
         AecApplication.EnsureRealDirectory(gitDirectory, "Source Git directory");
         InitCommand.EnsureContainedGitMetadata(repository, gitDirectory);
         var marker = ReadFile(Path.Combine(repository, MigrationPreflight.FormatRelativePath));
-        if (!SameBytes(expectedCompletionMarker, marker))
+        if (!SameBytes(expectedCompletionMarker, marker) || MigrationPreflight.HasLegacyWorkingMarker(repository))
             throw new InvalidOperationException("Migration completion marker appeared during source validation.");
         VerifyEnrollment(expected);
         foreach (var file in files)

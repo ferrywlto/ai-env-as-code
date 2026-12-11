@@ -2,6 +2,15 @@
 
 ## Current progress
 
+- [x] **Rename the AEC data format marker and bump the CLI to 3.3.**
+  [#53](https://github.com/ferrywlto/ai-env-as-code/issues/53) writes
+  `.aec-data-format` on fresh migration and recognizes either committed marker
+  for data format `2.0`. On macOS ARM64, 65 focused migration tests and three
+  version tests passed. The built executable reported `3.3.0-alpha.1`.
+  Updated the public docs and three installer smoke scripts. Ferry approved
+  the marker slice and authorized merging. The personal data repository rename
+  is a separate step.
+
 - [x] **Verify first-time Linux ARM64 enrollment.**
   Ferry confirmed that guided setup created the Linux ARM64 platform policy.
   [#42](https://github.com/ferrywlto/ai-env-as-code/issues/42) adds regression

@@ -64,7 +64,7 @@ internal static class MigrationPortableCaptureWriter
             AecApplication.EnsureNoLinksInExistingPath(Path.Combine(repository, ".git"), "Git metadata path");
             if (GitRepository.ResolveHeadCommit(repository) != expectedHead ||
                 MigrationLegacyCapturePreview.ReadBranch(repository) != fresh.Branch ||
-                AecApplication.ReadOptionalTextFile(Path.Combine(repository, MigrationPreflight.FormatRelativePath), "Repository format marker") is not null ||
+                MigrationPreflight.HasWorkingMarker(repository) ||
                 !MigrationHarnessSelection.Read(fresh.Preparation.Preflight with { Commit = expectedHead })
                     .SequenceEqual(fresh.Preparation.Harnesses) ||
                 runtimes.Any(file => !SameBytes(file.Value, ReadRuntime(file.Key))))

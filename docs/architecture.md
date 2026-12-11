@@ -111,15 +111,17 @@ ownership and consolidate overlapping full-context validation. Preserve existing
 contracts/tests and the checks at review, actual mutation, staged-content and
 committed-result boundaries; do not build a generic transaction framework.
 
-## Internal migration preflight — no CLI dispatch yet
+## Internal migration preflight
 
 ```mermaid
 flowchart LR
     Input["Repository + target format"] --> Preflight[MigrationPreflight.Read]
     Preflight --> History["InitCommand: contained Git metadata<br/>and original initialization history"]
-    Preflight --> Marker["ApplyCommand: committed .aec-version<br/>with exact working/index provenance"]
-    History --> Legacy["No marker: validate current legacy files<br/>then recognize format 1.0"]
-    Marker --> Versions["Validate forward known path<br/>and binary major/minor capability"]
+    History --> Marker{"Format marker present?"}
+    Marker -->|None| Legacy["Validate current legacy files<br/>then recognize format 1.0"]
+    Marker -->|One| Exact["Read committed .aec-data-format or .aec-version<br/>with exact working/index provenance"]
+    Marker -->|Both| Stop["Refuse ambiguous markers"]
+    Exact --> Versions["Validate forward known path<br/>and binary major/minor capability"]
     Legacy --> Versions
     Versions --> Snapshot["Return pinned commit + formats<br/>No writes or network"]
     Snapshot --> Selection[MigrationHarnessSelection.Read]
@@ -132,14 +134,15 @@ flowchart LR
 
 This helper reuses the original initialization proof without init's clean-tree
 or `main` requirement. Draft sections do not imply completion. Dirty-section and
-remote preflights below are separate internal stages, not a public orchestrator.
+remote preflights below run as separate stages of `aec migrate`.
 The selector validates local runtime enrollment, not harness installation:
 an existing unbound/malformed file or conflicting checkout/platform stops selection.
 Recognized portable blocks remain selected for incomplete-migration retries; they
 do not prove repository completion or legacy-capture readiness. All-absent homes/files
 return an empty selection, never implicit enrollment from repository data.
-The Git-tracked format marker denotes completed data migration, not the CLI or
-managed-block version. There is no marker writer or public `migrate` route yet.
+The committed format marker records completion of data format `2.0`. Both
+supported names use the same Git provenance checks. Fresh migrations write
+only `.aec-data-format`.
 
 ### Internal dirty-section decision
 
@@ -1087,7 +1090,7 @@ flowchart LR
     Context[Reviewed post-target-commit context] --> Capture[Capture sources, index and protected inputs]
     Capture --> Status[MigrationStatusGate: every provider in sync]
     Status --> Check[Verify preview-wide persistent state]
-    Check --> Preview[Review proposed .aec-version: 2.0 plus newline]
+    Check --> Preview["Review proposed .aec-data-format: 2.0 plus newline"]
 ```
 
 `MigrationCompletionPreview` reuses source validation and the status gate.

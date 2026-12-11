@@ -9,7 +9,7 @@ public sealed class VersionCommandTests
         var result = TestApplication.Run("version");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal($"3.2.0-alpha.1{Environment.NewLine}", result.Output);
+        Assert.Equal($"3.3.0-alpha.1{Environment.NewLine}", result.Output);
         Assert.Empty(result.Error);
     }
 

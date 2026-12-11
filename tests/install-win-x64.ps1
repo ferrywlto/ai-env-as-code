@@ -456,12 +456,12 @@ try {
         Assert (($migrationOutput -join "`n").Contains('Migration completed at ')) 'migration did not report completion'
 
         Assert ((Get-TestHash $sharedSource) -ceq $draftHash) 'migration changed the preserved draft'
-        Assert-Output @(Invoke-TestGit show HEAD:.aec-version) @('2.0') 'migration marker version differed'
-        $marker = Join-Path $dataRepo '.aec-version'
+        Assert-Output @(Invoke-TestGit show HEAD:.aec-data-format) @('2.0') 'migration marker version differed'
+        $marker = Join-Path $dataRepo '.aec-data-format'
         $expectedMarker = Join-Path $testRoot 'migration-marker-expected'
         [System.IO.File]::WriteAllText($expectedMarker, "2.0`n", $utf8NoBom)
         Assert ((Get-TestHash $marker) -ceq (Get-TestHash $expectedMarker)) 'migration marker bytes differed'
-        Assert-Output @(Invoke-TestGit diff-tree --no-commit-id --name-only -r HEAD) @('.aec-version') 'migration completion commit included unexpected paths'
+        Assert-Output @(Invoke-TestGit diff-tree --no-commit-id --name-only -r HEAD) @('.aec-data-format') 'migration completion commit included unexpected paths'
         Assert (@(Invoke-TestGit status --porcelain).Count -eq 0) 'migration left repository changes'
         $remoteTip = & git "--git-dir=$remote" rev-parse HEAD
         Assert ($LASTEXITCODE -eq 0 -and $remoteTip -ceq $migrationBase) 'migration changed the remote tip'

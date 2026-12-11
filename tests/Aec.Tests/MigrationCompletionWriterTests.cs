@@ -71,6 +71,7 @@ public sealed class MigrationCompletionWriterTests
 
     [Theory]
     [InlineData("marker")]
+    [InlineData("ignored-legacy-marker")]
     [InlineData("runtime")]
     [InlineData("source")]
     [InlineData("head")]
@@ -89,6 +90,10 @@ public sealed class MigrationCompletionWriterTests
                 switch (mutation)
                 {
                     case "marker": File.AppendAllText(marker, "External edit.\n"); break;
+                    case "ignored-legacy-marker":
+                        layout.Files.Write(".git/info/exclude", "/.aec-version\n");
+                        layout.Files.Write(".aec-version", "2.0\n");
+                        break;
                     case "runtime": File.AppendAllText(layout.Runtime("codex"), "External edit.\n"); break;
                     case "source": layout.Files.Write("environment/shared/instructions.md", "External source.\n"); break;
                     case "head": layout.Files.Git("commit", "--allow-empty", "-m", "Concurrent checkpoint"); break;
@@ -108,7 +113,7 @@ public sealed class MigrationCompletionWriterTests
     public void IgnoredMarkerStopsWithCreatedFileRetained()
     {
         using var layout = new Layout("codex", "copilot");
-        File.AppendAllText(Path.Combine(layout.Repository, ".git", "info", "exclude"), "\n.aec-version\n");
+        File.AppendAllText(Path.Combine(layout.Repository, ".git", "info", "exclude"), "\n.aec-data-format\n");
         var preview = MigrationCompletionPreview.Read(layout.Context());
         var marker = Path.Combine(layout.Repository, MigrationCompletionPreview.MarkerRelativePath);
         Dictionary<string, byte[]>? afterWrite = null;

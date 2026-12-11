@@ -10,7 +10,8 @@ internal sealed record MigrationPreflight(
     Version CurrentFormat,
     Version TargetFormat)
 {
-    internal const string FormatRelativePath = ".aec-version";
+    internal const string FormatRelativePath = ".aec-data-format";
+    private const string LegacyFormatRelativePath = ".aec-version";
 
     // Legacy CLI releases did not record data versions. 1.0 names that layout
     // generation, not a historical CLI or managed-block version.
@@ -30,17 +31,22 @@ internal sealed record MigrationPreflight(
         var commit = GitRepository.ResolveHeadCommit(repository);
         InitCommand.ValidateInitializationHistory(repository);
 
-        var markerPath = Path.Combine(repository, FormatRelativePath);
-        var marker = AecApplication.ReadOptionalTextFile(markerPath, "Repository format marker");
-        var tracked = GitRepository.ReadNullDelimitedTreePathMatches(repository, commit, FormatRelativePath,
-            "Git could not inspect the format marker").Length != 0;
+        var hasMarker = HasMarker(repository, commit, FormatRelativePath);
+        var hasLegacyMarker = HasMarker(repository, commit, LegacyFormatRelativePath);
+        if (hasMarker && hasLegacyMarker)
+        {
+            throw new InvalidOperationException(
+                $"Repository contains both {FormatRelativePath} and {LegacyFormatRelativePath} format markers.");
+        }
+
         var current = LegacyFormat;
-        if (marker is not null || tracked)
+        if (hasMarker || hasLegacyMarker)
         {
             // Untracked, staged, deleted or transformed markers must fail, never
             // fall back to legacy. A section directory alone proves no completion.
+            var relativePath = hasMarker ? FormatRelativePath : LegacyFormatRelativePath;
             var bytes = CommittedFileReader.ReadCommittedFile(repository, commit,
-                FormatRelativePath, "Repository format marker");
+                relativePath, "Repository format marker");
             current = ParseFormatVersion(new UTF8Encoding(false, true).GetString(bytes)
                 .TrimEnd('\r', '\n'), "Repository format marker");
             if (current != SectionedFormat)
@@ -76,6 +82,22 @@ internal sealed record MigrationPreflight(
 
         return new MigrationPreflight(repository, commit, current, target);
     }
+
+    internal static bool HasWorkingMarker(string repository) =>
+        HasWorkingMarker(repository, FormatRelativePath) || HasLegacyWorkingMarker(repository);
+
+    internal static bool HasLegacyWorkingMarker(string repository) =>
+        HasWorkingMarker(repository, LegacyFormatRelativePath);
+
+    private static bool HasWorkingMarker(string repository, string relativePath) =>
+        AecApplication.ReadOptionalTextFile(Path.Combine(repository, relativePath), "Repository format marker") is not null;
+
+    private static bool HasMarker(string repository, string commit, string relativePath) =>
+        HasWorkingMarker(repository, relativePath) ||
+        GitRepository.ReadTreeEntry(repository, commit, relativePath,
+            "Git could not inspect the committed format marker").Length != 0 ||
+        GitRepository.ReadIndexEntry(repository, relativePath,
+            "Git could not inspect the staged format marker").Length != 0;
 
     internal static Version ParseFormatVersion(string value, string label)
     {
