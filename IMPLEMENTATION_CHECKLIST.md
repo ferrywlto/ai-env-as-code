@@ -2,13 +2,13 @@
 
 ## Current progress
 
-- [ ] **Document switching data repositories after guided init.**
+- [x] **Document switching data repositories after guided init.**
   [#59](https://github.com/ferrywlto/ai-env-as-code/issues/59) adds the two-harness
   switch procedure to the reference and links to it from guided setup in the
   README and landing page. The enrollment docs direct users to guided init
   and label the manual migration flag as legacy. Both path confirmations,
   apply, and provider status passed with the installed CLI and disposable
-  macOS homes. Next, review the documentation.
+  macOS homes. Ferry approved the documentation.
 
 - [ ] **Confirm repository changes during fresh guided setup.**
   [#57](https://github.com/ferrywlto/ai-env-as-code/issues/57) accepts supported
