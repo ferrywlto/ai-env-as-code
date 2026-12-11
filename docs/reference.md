@@ -123,13 +123,8 @@ apply locally before a separately approved external push. The provider's
 
 ## Shared-instruction enrollment
 
-```mermaid
-flowchart LR
-    Legacy[Complete ordinary init] --> Sources[Commit shared instructions and the provider overlay]
-    Sources --> Enroll["Provider init --enroll-shared"]
-    Enroll --> Target[One portable target and an empty policy if needed]
-    Target --> Review[Review and commit generated files]
-```
+For normal enrollment, run [guided init](#guided-init) with
+`aec init --repo ABSOLUTE_PATH`.
 
 The three sources are `environment/shared/instructions.md` for rules across
 enrolled harnesses, `environment/platforms/<platform>/policy.md` for local paths or OS
@@ -137,8 +132,22 @@ rules, and `environment/providers/<provider>/overlay.md` for one harness's
 mechanics. AEC does not classify existing instructions automatically. An empty
 overlay is valid when reviewed and committed for an enrolled provider.
 
-After ordinary Codex or Copilot initialization, commit the shared instructions,
-the provider overlay, and any existing platform policy. Then run one of these commands.
+### Legacy enrollment with `--enroll-shared`
+
+The [manual migration procedure](migration.md#existing-manual-migration--implemented-and-rehearsed)
+uses this flag to prepare each provider's target for a separate review and commit.
+
+```mermaid
+flowchart LR
+    Baseline[Complete provider-specific init] --> Sources[Commit the authored sources]
+    Sources --> Enroll["Provider init --enroll-shared"]
+    Enroll --> Target[One portable target and an empty policy if needed]
+    Target --> Review[Review and commit generated files]
+```
+
+After provider-specific initialization, commit the shared instructions, the
+provider overlay, and any existing platform policy. Then run the command for
+the provider you are migrating.
 
 ```text
 aec codex init --repo ABSOLUTE_PATH --enroll-shared [--home ABSOLUTE_PATH]
@@ -666,6 +675,44 @@ are preserved.
 Provider-specific init remains available for targeted setup. When called
 directly, it recommends guided init for ordinary machine setup. ChatGPT uses a
 separate manual scaffold.
+
+### Switch data repositories after guided init
+
+If both default harnesses are attached to one data repository, running guided
+init against a different existing repository can stop with this error:
+
+> Default copilot runtime is bound to a different AEC data repository.
+> Recorded repository: … Selected repository: …
+> Resolve both default harnesses to one checkout before initializing.
+
+Guided init checks the other default harness's binding before attaching the
+first. To switch both, use provider-specific init with an explicit home for
+each. The destination checkout must have committed Codex and Copilot targets
+for the current platform.
+
+Set `repo` to the absolute path of the destination checkout. This example uses
+the standard macOS home directories. If `CODEX_HOME` or `COPILOT_HOME` points to
+a different home, use that same absolute path for the corresponding `--home`
+so that apply and status select the homes you attached.
+
+```sh
+repo="/absolute/path/to/destination-data-repo"
+aec codex init --repo "$repo" --home "$HOME/.codex" &&
+aec copilot init --repo "$repo" --home "$HOME/.copilot"
+```
+
+At each prompt, review the current and destination repository paths and enter
+`yes` to switch. The two homes are attached separately. Once both commands
+succeed, apply the committed configuration and check the managed state:
+
+```sh
+aec apply --repo "$repo"
+aec codex status --repo "$repo"
+aec copilot status --repo "$repo"
+```
+
+Both status reports should show `in_sync` for their managed files. To deploy
+the destination repository's personal skills, see [Personal skills](#personal-skills).
 
 ## init
 
