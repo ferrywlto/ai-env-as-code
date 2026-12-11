@@ -2,6 +2,12 @@
 
 ## Current progress
 
+- [x] **Verify first-time Linux ARM64 enrollment.**
+  Ferry confirmed that guided setup created the Linux ARM64 platform policy.
+  [#42](https://github.com/ferrywlto/ai-env-as-code/issues/42) adds regression
+  coverage for the missing-policy and existing-policy paths and documents the
+  review, apply, and status flow. Close the issue after this follow-up merges.
+
 - [x] **Document switching data repositories after guided init.**
   [#59](https://github.com/ferrywlto/ai-env-as-code/issues/59) adds the two-harness
   switch procedure to the reference and links to it from guided setup in the
