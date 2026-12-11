@@ -2,8 +2,6 @@
   color-scheme: dark light;
   --ink: #e8edf5;
   --muted: #aebacd;
-  --surface: #101d30;
-  --surface-raised: #162842;
   --line: #28415f;
   --accent: #9df4d1;
   --accent-ink: #062318;
@@ -48,6 +46,7 @@ footer {
 .site-header {
   align-items: center;
   display: flex;
+  gap: 1rem;
   justify-content: space-between;
   min-height: 5.5rem;
 }
@@ -78,7 +77,7 @@ footer {
 
 .hero {
   max-width: 53rem;
-  padding: 7.5rem 0 6.5rem;
+  padding: 6rem 0 4.5rem;
 }
 
 .eyebrow {
@@ -95,7 +94,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 h1, h2 { letter-spacing: -.045em; line-height: 1.03; }
 
-h1 { font-size: clamp(3rem, 8vw, 6.5rem); margin-bottom: 1.5rem; }
+h1 { font-size: clamp(2.6rem, 8vw, 6.5rem); margin-bottom: 1.5rem; }
 
 h2 { font-size: clamp(2rem, 5vw, 3.3rem); margin-bottom: 0; }
 
@@ -120,7 +119,7 @@ h3 { font-size: 1.15rem; margin-bottom: .6rem; }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .button.secondary { background: rgba(16, 29, 48, .7); }
 
-section { padding: 5.5rem 0; }
+section { padding: 3.5rem 0; }
 
 .section-heading { margin-bottom: 2rem; max-width: 39rem; }
 
@@ -128,65 +127,61 @@ section { padding: 5.5rem 0; }
   align-items: stretch;
   display: grid;
   gap: 1rem;
-  grid-template-columns: 1fr minmax(14rem, 1.25fr) 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .flow-card,
-.card-grid article,
 .install,
-.roadmap {
+.platforms {
   background: linear-gradient(140deg, rgba(22, 40, 66, .96), rgba(11, 24, 42, .96));
   border: 1px solid var(--line);
   border-radius: .85rem;
 }
 
-.flow-card { display: flex; flex-direction: column; justify-content: center; min-height: 15rem; padding: 1.5rem; }
-.flow-card p { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; margin-bottom: .5rem; text-transform: uppercase; }
-.flow-card strong { font-size: 1.25rem; }
-.flow-card span { color: var(--muted); font-size: .9rem; margin-top: .45rem; }
-
-.flow-steps { align-items: center; display: flex; flex-direction: column; gap: .6rem; justify-content: center; }
-.flow-steps span { background: rgba(157, 244, 209, .08); border: 1px solid rgba(157, 244, 209, .35); border-radius: 999px; color: var(--muted); font-size: .83rem; padding: .5rem .8rem; text-align: center; width: 100%; }
-
+.flow-card { padding: 1.5rem; }
+.flow-card p { color: var(--muted); margin-bottom: 0; }
 code { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
 
-.card-grid { display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr); }
-.card-grid article { padding: 1.5rem; }
-.card-grid p, .install > p { color: var(--muted); margin-bottom: 0; }
-
-.install, .roadmap { padding: clamp(1.5rem, 4vw, 3rem); }
-.install { margin-bottom: 5.5rem; }
-.install .section-heading, .roadmap .section-heading { margin-bottom: 1.25rem; }
+.install, .platforms { padding: clamp(1.5rem, 4vw, 3rem); }
+.install > p { color: var(--muted); }
+.install ul { padding-left: 1.25rem; }
+.install li + li { margin-top: .5rem; }
+.install p:last-of-type { margin-bottom: 0; }
+.install .footer-links { margin-top: .8rem; }
+.install .section-heading, .platforms .section-heading { margin-bottom: 1.25rem; }
 pre { background: #050c16; border: 1px solid var(--line); border-radius: .55rem; margin: 1.6rem 0; overflow-x: auto; padding: 1rem; }
 pre code { color: #d7e5f8; font-size: .85rem; }
 
-.support-table-wrap { overflow-x: auto; }
-.support-table { border-collapse: collapse; min-width: 38rem; text-align: left; width: 100%; }
-.support-table caption { color: var(--muted); font-weight: 650; padding-bottom: .5rem; text-align: left; }
+.support-table { border-collapse: collapse; text-align: left; width: 100%; }
+.harness-matrix { table-layout: fixed; overflow-wrap: anywhere; }
+.support-check { color: var(--accent); font-size: 1.15em; font-weight: 750; }
 .support-table th, .support-table td { border-bottom: 1px solid var(--line); padding: .65rem .75rem; }
 .support-table th:first-child, .support-table td:first-child { padding-left: 0; }
 .support-table th:last-child, .support-table td:last-child { padding-right: 0; }
-.verification-note { color: var(--muted); font-size: .9rem; margin: .8rem 0 0; }
-.roadmap ul { counter-reset: roadmap; list-style: none; margin: 1.75rem 0 0; padding: 0; }
-.roadmap li { border-top: 1px solid var(--line); display: grid; gap: 1rem; grid-template-columns: 2.5rem 1fr; padding: 1rem 0; }
-.roadmap li:last-child { border-bottom: 1px solid var(--line); }
-.roadmap li span { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }
+.verification-note { color: var(--muted); font-size: .9rem; margin: 1rem 0 0; }
 
 footer { align-items: center; border-top: 1px solid var(--line); color: var(--muted); display: flex; flex-wrap: wrap; font-size: .9rem; gap: 1rem; justify-content: space-between; padding-bottom: 2rem; padding-top: 2rem; }
 footer p { margin: 0; }
-.footer-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+.footer-links, .section-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+.section-links { color: var(--muted); font-size: .9rem; margin-top: 1rem; }
+.milestones { display: grid; gap: .65rem 1rem; grid-template-columns: max-content 1fr; margin: 0; }
+.milestones dt { color: var(--accent); font-weight: 700; }
+.milestones dd { color: var(--muted); margin: 0; }
 .coffee { color: var(--accent); font-weight: 700; }
 
 @media (max-width: 48rem) {
-  .hero { padding: 5rem 0 4rem; }
-  .flow, .card-grid { grid-template-columns: 1fr; }
-  .flow-card { min-height: auto; }
+  section { padding: 2.5rem 0; }
+  .hero { padding: 4rem 0 3rem; }
+  .flow { grid-template-columns: 1fr; }
+  .platforms { padding-inline: 1rem; }
+  .harness-matrix { font-size: .82rem; }
+  .harness-matrix th, .harness-matrix td { padding-inline: .25rem; }
 }
 
 @media (prefers-color-scheme: light) {
-  :root { --ink: #102238; --muted: #52657d; --surface: #f4f8fc; --surface-raised: #ffffff; --line: #ced9e5; --canvas: #edf4fa; --accent: #007a59; --accent-ink: #ffffff; }
+  :root { --ink: #102238; --muted: #52657d; --line: #ced9e5; --canvas: #edf4fa; --accent: #007a59; --accent-ink: #ffffff; }
   body { background: radial-gradient(circle at 50% -20%, #c8ecdf 0, var(--canvas) 42rem); }
   .button.primary { color: #fff; }
-  .flow-card, .card-grid article, .install, .roadmap { background: rgba(255, 255, 255, .8); }
+  .button.secondary, .flow-card, .install, .platforms { background: rgba(255, 255, 255, .8); }
   pre { background: #102238; }
 }

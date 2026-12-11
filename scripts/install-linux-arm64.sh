@@ -53,7 +53,7 @@ esac
 repo_root=$(dirname "$script_dir")
 artifact="$repo_root/artifacts/aec-linux-arm64/aec"
 target="$install_dir/aec"
-uninstaller="$script_dir/uninstall-aec-linux-arm64.sh"
+uninstaller="$script_dir/uninstall-aec.sh"
 uninstaller_marker='# AEC generated Linux ARM64 uninstaller version=1'
 
 # Refuse a linked install directory or linked existing ancestor. Otherwise an
@@ -106,7 +106,7 @@ fi
 
 artifact_hash=$(sha256sum "$artifact")
 artifact_hash=${artifact_hash%% *}
-uninstaller_temporary=$(mktemp "$script_dir/.uninstall-aec-linux-arm64.XXXXXX")
+uninstaller_temporary=$(mktemp "$script_dir/.uninstall-aec.XXXXXX")
 binary_temporary=
 cleanup()
 {
